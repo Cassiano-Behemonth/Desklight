@@ -12,6 +12,7 @@ if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
 $SkinsDst = Join-Path $DocsDir 'Rainmeter\Skins\EveryThing-UI'
 $CrestDir = Join-Path $env:LOCALAPPDATA 'Programs\Crest'
 $CrestData = Join-Path $env:APPDATA 'Crest'
+$IsletUninst = 'C:\Program Files\Islet\Uninstall Islet.exe'
 $StartupDir = [Environment]::GetFolderPath('Startup')
 if (-not $StartupDir) { $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup' }
 $CrestLnk = Join-Path $StartupDir 'Crest.lnk'
@@ -24,10 +25,9 @@ function Invoke-Safe([string]$Desc, [scriptblock]$Action) {
     }
 }
 
-Write-Host "`n=== Desinstalando Setup Windows Leve ===" -ForegroundColor Cyan
+Write-Host "`n=== Desinstalando Setup Windows ===" -ForegroundColor Cyan
 
-# Parar processos em execucao
-foreach ($procName in @('Crest', 'TranslucentTB', 'Rainmeter')) {
+foreach ($procName in @('Crest', 'Islet', 'TranslucentTB', 'Rainmeter')) {
     $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
     if ($procs) {
         Invoke-Safe "Fechar processo $procName" {
@@ -37,15 +37,15 @@ foreach ($procName in @('Crest', 'TranslucentTB', 'Rainmeter')) {
     }
 }
 
-# Remover atalho de inicializacao do Crest
-if (Test-Path $CrestLnk) {
-    Invoke-Safe "Remover atalho $CrestLnk" {
-        Remove-Item $CrestLnk -Force
-        Write-Host "  Atalho de inicializacao do Crest removido." -ForegroundColor Green
+try {
+    if (Test-Path $CrestLnk) {
+        Invoke-Safe "Remover atalho $CrestLnk" {
+            Remove-Item $CrestLnk -Force
+            Write-Host "  Atalho de inicializacao do Crest removido." -ForegroundColor Green
+        }
     }
-}
+} catch { }
 
-# Remover binario do Crest
 if (Test-Path $CrestDir) {
     Invoke-Safe "Remover pasta $CrestDir" {
         Remove-Item $CrestDir -Recurse -Force
@@ -53,25 +53,34 @@ if (Test-Path $CrestDir) {
     }
 }
 
-# Opcional: remover dados/config do Crest
 if ($RemoveCrestData -and (Test-Path $CrestData)) {
     Invoke-Safe "Remover dados em $CrestData" {
         Remove-Item $CrestData -Recurse -Force
         Write-Host "  Dados do Crest removidos." -ForegroundColor Green
-    } elseif (Test-Path $CrestData) {
-        Write-Host "  Dados mantidos em $CrestData (use -RemoveCrestData para apagar)." -ForegroundColor DarkYellow
+    }
+} elseif (Test-Path $CrestData) {
+    Write-Host "  Dados mantidos em $CrestData (use -RemoveCrestData para apagar)." -ForegroundColor DarkYellow
+}
+
+if (Test-Path $IsletUninst) {
+    if ($UninstallApps) {
+        Invoke-Safe "Executar desinstalador oficial do Islet" {
+            Start-Process -FilePath $IsletUninst -Wait
+        }
+    } else {
+        Write-Host "  Islet encontrado (use -UninstallApps ou Configuracoes > Aplicativos para remover)." -ForegroundColor DarkYellow
     }
 }
 
-# Remover skins EveryThing-UI
-if (Test-Path $SkinsDst) {
-    Invoke-Safe "Remover skins em $SkinsDst" {
-        Remove-Item $SkinsDst -Recurse -Force
-        Write-Host "  Skins EveryThing-UI removidas." -ForegroundColor Green
+try {
+    if (Test-Path $SkinsDst) {
+        Invoke-Safe "Remover skins em $SkinsDst" {
+            Remove-Item $SkinsDst -Recurse -Force
+            Write-Host "  Skins EveryThing-UI removidas." -ForegroundColor Green
+        }
     }
-}
+} catch { }
 
-# Opcional: desinstalar Rainmeter e TranslucentTB via winget
 if ($UninstallApps) {
     if (Get-Command winget -ErrorAction SilentlyContinue) {
         Invoke-Safe "Desinstalar Rainmeter e TranslucentTB via winget" {
@@ -82,7 +91,7 @@ if ($UninstallApps) {
         Write-Host "  Para remover Rainmeter e TranslucentTB, use Configuracoes > Aplicativos." -ForegroundColor DarkYellow
     }
 } else {
-    Write-Host "`n  Rainmeter e TranslucentTB podem ser desinstalados em Configuracoes > Aplicativos" -ForegroundColor DarkYellow
+    Write-Host "`n  Rainmeter, TranslucentTB e Islet podem ser removidos em Configuracoes > Aplicativos" -ForegroundColor DarkYellow
     Write-Host "  (ou rode este script com -UninstallApps)." -ForegroundColor DarkYellow
 }
 

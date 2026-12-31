@@ -1,6 +1,6 @@
-# Análise Consolidada — Setup Leve (Estilo Setupy)
+# Análise Consolidada — Perfis de Setup (Estilo Setupy)
 
-Análise estática realizada sobre os clones locais (`--depth 1`) dos 4 repositórios escolhidos para o teste leve no Dell G15 (Ryzen 5 5600H, RTX 3050 4 GB, 16 GB RAM).
+Análise estática realizada sobre os clones locais (`--depth 1`) dos repositórios para o Dell G15 (Ryzen 5 5600H, RTX 3050 4 GB, 16 GB RAM).
 
 > **Ambiente detectado:** Windows 11 Build `26300.10251` (`26H2`, x64) · `git 2.45.1` · `Python 3.12.10` · `Node v24.16.0` · sem `.NET SDK` instalado.
 
@@ -8,7 +8,8 @@ Análise estática realizada sobre os clones locais (`--depth 1`) dos 4 reposit�
 
 | Repositório | Papel | Stars / Release mais recente | Stack | Licença | Tamanho (sem `.git` / asset) | Assinatura (Release oficial) |
 | --- | --- | --- | --- | --- | --- | --- |
-| [`crest`](crest.md) | Notch + música + utilitários | 50 ★ · `v1.8.2` (`da1d1d8`) | C# / WPF / .NET 8 | MIT | 9,83 MB / `Crest-win-x64.exe` (70,55 MB) | Não assinado (SmartScreen avisa) |
+| [`crest`](crest.md) | Notch + música + utilitários | 50 ★ · `v1.8.2` (`da1d1d8`) | C# / WPF / .NET 8 | MIT | 9,83 MB / small (28,16 MB) · full (70,55 MB) | Não assinado (SmartScreen avisa) |
+| [`Islet`](Islet.md) | Notch completo (+ mixer por app + OBS) | 20 ★ · `v2.6.21` (`96de0d9`) | Electron `45.8.2` | MIT | 62,3 MB / `Islet-Setup-2.6.21.exe` (113,38 MB) | Não assinado (UAC + firewall) |
 | [`EveryThing-UI`](EveryThing-UI.md) | Suite de skins Nothing OS | 93 ★ · `1.5` (`6b671d3`) | Rainmeter `.ini` + PS1/VBS + DLL | MIT | 317,76 MB / `.rmskin` (**331,79 MB**) | `MediaPlayer.dll` não assinada |
 | [`TranslucentTB`](TranslucentTB.md) | Barra de tarefas transparente | 21.335 ★ · `2026.4` (`62276f0`) | C++ / WinRT / XAML | GPLv3 | 3,74 MB / portátil x64 (1,73 MB) | Assinado na Microsoft Store |
 | [`rainmeter`](rainmeter.md) | Motor dos widgets na área de trabalho | 6.296 ★ · `v5.0.3.5430` (`2e812e1`) | C++ / Win32 | GPLv2 | 15,62 MB / `Rainmeter-5.0.3.exe` (1,52 MB) | Assinado (SignPath Foundation) |
@@ -17,7 +18,8 @@ Análise estática realizada sobre os clones locais (`--depth 1`) dos 4 reposit�
 
 | Repositório | Privilégio | Rede / Telemetria por padrão | Binários / Scripts embutidos | Hook / Injeção no Windows | Risco geral |
 | --- | --- | --- | --- | --- | --- |
-| **Crest** | `asInvoker` (sem admin) | Só checagem de atualização em `api.github.com` (desligável). Clima (Open-Meteo HTTPS), letras (LRCLIB), IA e LAN Drop são opt-in/sob demanda. | Nenhum no repo (só `packaging/build-msix.ps1`). | Nenhum. Usa APIs Win32 padrão (`RegisterHotKey`, `AddClipboardFormatListener`, `SetWindowDisplayAffinity`, pipe local `CurrentUserOnly`). | **Baixo** — código limpo e transparente. Ponto de atenção: auto-update valida apenas tamanho, não SHA-256/assinatura. |
+| **Crest** | `asInvoker` (sem admin) | Só checagem de atualização em `api.github.com` (desligável). Clima (Open-Meteo HTTPS), letras (LRCLIB), IA e LAN Drop são opt-in/sob demanda. | Nenhum no repo (só `packaging/build-msix.ps1`). | Nenhum. Usa APIs Win32 padrão (`RegisterHotKey`, `AddClipboardFormatListener`, `SetWindowDisplayAffinity`, pipe local `CurrentUserOnly`). | **Baixo** — código limpo e transparente. |
+| **Islet** | **Admin / UAC** (`perMachine`) | **Telemetria PostHog ligada por padrão** (3 eventos mínimos: start/update/quit para `eu.i.posthog.com`). | Nenhum binário no repo; scripts `.ps1` internos em runtime (`mixer.ps1`, `media.ps1`, etc.). | Adiciona regra de firewall (`Islet Phone drop`, rede privada) e oculta `ShowBanner` no registro enquanto roda (restaura ao sair). | **Baixo-médio** — mais invasivo/pesado que o Crest, mas open source MIT transparente. |
 | **EveryThing-UI** | Usuário (roda via Rainmeter) | Skin `Weather` chama `http://ip-api.com/json` (**HTTP puro**) + `https://api.open-meteo.com` a cada 30 min. Demais skins são offline. | **2 DLLs não assinadas** (`MediaPlayer.dll` 32/64-bit), 4× `ChoosePhoto.ps1`, `LaunchSmart.ps1`, `WinKey.ps1`, `RunSilent.vbs`. | `Weather` usa PowerShell `-EncodedCommand` oculto (benigno, decodificado); `RunSilent.vbs` usa `-ExecutionPolicy Bypass -WindowStyle Hidden`. | **Baixo-médio** — nenhum código malicioso encontrado, mas há má higiene (`-EncodedCommand`, HTTP puro e DLL de origem não documentada). |
 | **TranslucentTB** | Usuário (MSIX / portátil) | **Nenhuma** rede em background (zero chamadas HTTP no código). | Nenhum binário no repo (apenas scripts de CI em `.azp/`). | **Sim**: injeta `ExplorerHooks` / `ExplorerTAP` no `explorer.exe` via `SetWindowsHookEx(WH_CALLWNDPROC)` e detour em `SetWindowCompositionAttribute`. | **Baixo** — projeto amplamente auditado e popular; exige apenas atenção após grandes updates do Windows (você está no `26H2` build `26300`). |
 | **Rainmeter** | Instalador normal (admin p/ `Program Files`) | **Nenhuma** por padrão (só skins que o usuário carregar). | 3 DLLs auxiliares NSIS em `RainLexer/Installer` (não assinadas no repo). | Nenhum. | **Baixo** — maduro, assinado pela SignPath Foundation. |

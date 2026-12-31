@@ -1,16 +1,55 @@
 {
   "name": "win-setup-leve",
-  "version": "1.0.0",
-  "description": "Setup leve de customizacao do Windows 11 (estilo Setupy) com auditoria estatica, EveryThing-UI enxuto e scripts PowerShell de instalacao/desinstalacao.",
+  "version": "1.1.0",
+  "description": "Perfis de customizacao do Windows 11 (estilo Setupy) com auditoria estatica, EveryThing-UI enxuto e instaladores PowerShell (leve, medio e islet).",
   "target": {
     "os": "Windows 11",
-    "testedBuild": "26300.10251 (26H2, x64)",
-    "profile": "leve (sem Electron, sem mods Windhawk, sem wallpaper animado)"
+    "testedBuild": "26300.10251 (26H2, x64)"
+  },
+  "profiles": {
+    "leve": {
+      "label": "Leve",
+      "notch": "crest-small",
+      "components": ["crest-small", "rainmeter", "everything-ui-slim", "translucenttb"],
+      "autoLaunch": true,
+      "notes": "Crest-win-x64-small.exe (28,16 MB). Requer .NET 8 Desktop Runtime."
+    },
+    "medio": {
+      "label": "Medio",
+      "notch": "crest-full",
+      "components": ["crest-full", "rainmeter", "everything-ui-slim", "translucenttb"],
+      "autoLaunch": true,
+      "notes": "Crest-win-x64.exe standalone (70,55 MB), sem precisar instalar .NET."
+    },
+    "islet": {
+      "label": "Islet (pesado / mais recursos)",
+      "notch": "islet",
+      "components": ["islet", "rainmeter", "everything-ui-slim", "translucenttb"],
+      "autoLaunch": true,
+      "notes": "Islet-Setup-2.6.21.exe (113,38 MB, Electron 45). Inclui mixer por app, controles OBS, notificacoes com acoes e telemetria minima PostHog."
+    }
   },
   "components": [
     {
-      "id": "crest",
-      "name": "Crest",
+      "id": "crest-small",
+      "name": "Crest (small / .NET 8)",
+      "repo": "https://github.com/rishii-hub/crest",
+      "commitAnalyzed": "da1d1d8",
+      "version": "1.8.2",
+      "stars": 50,
+      "license": "MIT",
+      "releaseUrl": "https://github.com/rishii-hub/crest/releases/latest",
+      "asset": "Crest-win-x64-small.exe",
+      "assetSizeMb": 28.16,
+      "assetSizeBytes": 29524584,
+      "sha256": "BE61DC331D0E7C5E73884D4DDD5D4B0CB6C8896F288DEBCE50D76DB01A522026",
+      "signed": false,
+      "requires": "Microsoft.DotNet.DesktopRuntime.8",
+      "installPath": "%LOCALAPPDATA%\\Programs\\Crest\\Crest.exe"
+    },
+    {
+      "id": "crest-full",
+      "name": "Crest (full / standalone)",
       "repo": "https://github.com/rishii-hub/crest",
       "commitAnalyzed": "da1d1d8",
       "version": "1.8.2",
@@ -23,7 +62,24 @@
       "sha256": "A32F7D7D16A990A597FE8D59B7B49ED3F514E325F6A0246BCBCC6127AD4321CC",
       "signed": false,
       "installPath": "%LOCALAPPDATA%\\Programs\\Crest\\Crest.exe",
-      "notes": "Self-contained WPF/.NET 8. SmartScreen pode avisar por nao ter assinatura digital. Auto-update valida apenas tamanho, nao SHA-256."
+      "notes": "Self-contained WPF/.NET 8. SmartScreen pode avisar por nao ter assinatura digital."
+    },
+    {
+      "id": "islet",
+      "name": "Islet (Electron / completo)",
+      "repo": "https://github.com/goprocker/Islet",
+      "commitAnalyzed": "96de0d9",
+      "version": "2.6.21",
+      "stars": 20,
+      "license": "MIT",
+      "releaseUrl": "https://github.com/goprocker/Islet/releases/latest",
+      "asset": "Islet-Setup-2.6.21.exe",
+      "assetSizeMb": 113.38,
+      "assetSizeBytes": 118890156,
+      "sha256": "7188E158EBDAA53A5F19B4F0C046365F5610D5C0C3E04685246E59B80DAB3E7A",
+      "signed": false,
+      "installPath": "C:\\Program Files\\Islet\\Islet.exe",
+      "notes": "Per-machine (pede UAC/admin), adiciona regra de firewall 'Islet Phone drop' (rede privada) e envia 3 eventos minimos PostHog (start/update/quit)."
     },
     {
       "id": "rainmeter",
@@ -37,8 +93,7 @@
       "license": "GPL-2.0",
       "officialSite": "https://www.rainmeter.net/",
       "wingetId": "Rainmeter.Rainmeter",
-      "signed": true,
-      "notes": "Instalador oficial assinado pela SignPath Foundation. Zero telemetria por padrao."
+      "signed": true
     },
     {
       "id": "everything-ui-slim",
@@ -69,8 +124,8 @@
       "excluded": [
         { "module": "Pet", "reason": "289 MB de quadros PNG (muito pesado)" },
         { "module": "Wallpaper", "reason": "27,5 MB (4.png tem 21,4 MB)" },
-        { "module": "Player + @Resources/Plugins/MediaPlayer.dll", "reason": "Redundante com Crest e DLL nao assinada sem origem documentada" },
-        { "module": "Weather", "reason": "Redundante com Crest (HTTPS) e usa PowerShell -EncodedCommand + HTTP ip-api.com" },
+        { "module": "Player + @Resources/Plugins/MediaPlayer.dll", "reason": "Redundante com Crest/Islet e DLL nao assinada" },
+        { "module": "Weather", "reason": "Usa PowerShell -EncodedCommand + HTTP ip-api.com" },
         { "module": "Taskbar", "reason": "Conflita com TranslucentTB e usa RunSilent.vbs com ExecutionPolicy Bypass" },
         { "module": "Utilities/Airplane e Utilities/Bluetooth", "reason": "Polling via powershell.exe a cada 5s" },
         { "module": "System Status", "reason": "Dispara 2x powershell.exe a cada 60s" },
@@ -90,8 +145,7 @@
       "storeId": "9PF4KZ2VN4W9",
       "wingetId": "CharlesMilette.TranslucentTB",
       "releaseUrl": "https://github.com/TranslucentTB/TranslucentTB/releases/latest",
-      "signed": true,
-      "notes": "Zero rede/telemetria. Injeta ExplorerHooks/ExplorerTAP no explorer.exe (sem mods de terceiros)."
+      "signed": true
     }
   ]
 }

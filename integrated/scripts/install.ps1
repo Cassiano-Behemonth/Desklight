@@ -1,11 +1,16 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('leve', 'medio', 'islet')]
+    [string]$Profile,
     [switch]$All,
     [switch]$Crest,
+    [switch]$CrestSmall,
+    [switch]$Islet,
     [switch]$Rainmeter,
     [switch]$Skins,
     [switch]$TranslucentTB,
     [switch]$CrestStartup,
+    [switch]$NoLaunch,
     [ValidatePattern('^#?[0-9A-Fa-f]{6}$')]
     [string]$AccentColor,
     [switch]$DryRun
@@ -13,33 +18,58 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Se nenhum componente for especificado, assume o fluxo interativo ou -All
-$anyFlag = $All -or $Crest -or $Rainmeter -or $Skins -or $TranslucentTB
+# Se -All for usado sem -Profile, mantem compatibilidade com o perfil medio (Crest standalone)
+if ($All -and -not $Profile) {
+    $Profile = 'medio'
+}
+
+# Menu interativo se nenhum perfil/flag for passado
+$anyFlag = [bool]$Profile -or $Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $Skins -or $TranslucentTB
 if (-not $anyFlag) {
-    Write-Host "`n=== Setup Windows Leve (Crest + Rainmeter + EveryThing-UI Slim + TranslucentTB) ===" -ForegroundColor Cyan
-    Write-Host "Escolha o que deseja instalar:"
-    Write-Host "  [1] Tudo (recomendado)"
-    Write-Host "  [2] Apenas EveryThing-UI Slim (skins)"
-    Write-Host "  [3] Apenas Crest"
-    Write-Host "  [4] Apenas Rainmeter"
-    Write-Host "  [5] Apenas TranslucentTB"
+    Write-Host "`n=== Setup Windows (Crest / Islet + Rainmeter + EveryThing-UI Slim + TranslucentTB) ===" -ForegroundColor Cyan
+    Write-Host "Escolha o perfil:"
+    Write-Host "  [1] LEVE   - Crest small (28 MB, requer .NET 8) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
+    Write-Host "  [2] MEDIO  - Crest full standalone (70 MB, sem .NET) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
+    Write-Host "  [3] ISLET  - Islet (113 MB, Electron, mixer por app + OBS) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
+    Write-Host "  [4] Apenas EveryThing-UI Slim (skins)"
     Write-Host "  [0] Cancelar"
     $choice = Read-Host "Opcao"
     switch ($choice) {
-        '1' { $All = $true }
-        '2' { $Skins = $true }
-        '3' { $Crest = $true }
-        '4' { $Rainmeter = $true }
-        '5' { $TranslucentTB = $true }
+        '1' { $Profile = 'leve' }
+        '2' { $Profile = 'medio' }
+        '3' { $Profile = 'islet' }
+        '4' { $Skins = $true }
         default { Write-Host "Cancelado."; exit 0 }
     }
 }
 
-if ($All) {
-    $Crest = $true
-    $Rainmeter = $true
-    $Skins = $true
-    $TranslucentTB = $true
+# Expande perfil escolhido
+if ($Profile) {
+    switch ($Profile) {
+        'leve' {
+            $CrestSmall = $true
+            $Rainmeter = $true
+            $Skins = $true
+            $TranslucentTB = $true
+        }
+        'medio' {
+            $Crest = $true
+            $Rainmeter = $true
+            $Skins = $true
+            $TranslucentTB = $true
+        }
+        'islet' {
+            $Islet = $true
+            $Rainmeter = $true
+            $Skins = $true
+            $TranslucentTB = $true
+        }
+    }
+}
+
+# Impede rodar/instalar Crest e Islet no mesmo comando (dois notches empilhados)
+if (($Crest -or $CrestSmall) -and $Islet) {
+    throw "Escolha apenas UM notch por vez: Crest (-Crest / -CrestSmall) OU Islet (-Islet)."
 }
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -49,6 +79,8 @@ if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
 $SkinsDst = Join-Path $DocsDir 'Rainmeter\Skins\EveryThing-UI'
 $CrestDir = Join-Path $env:LOCALAPPDATA 'Programs\Crest'
 $CrestExe = Join-Path $CrestDir 'Crest.exe'
+$IsletExe = 'C:\Program Files\Islet\Islet.exe'
+$RmExe = 'C:\Program Files\Rainmeter\Rainmeter.exe'
 $StartupDir = [Environment]::GetFolderPath('Startup')
 if (-not $StartupDir) { $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup' }
 $CrestLnk = Join-Path $StartupDir 'Crest.lnk'
@@ -65,63 +97,126 @@ function Invoke-Safe([string]$Desc, [scriptblock]$Action) {
     }
 }
 
-# 1. Crest
-if ($Crest) {
-    Write-Step "Crest (notch + musica, standalone sem .NET)"
-    $headers = @{ 'User-Agent' = 'win-setup-leve-installer'; 'Accept' = 'application/vnd.github+json' }
-    $downloadUrl = $null
-    $expectedSize = 0
-    $expectedSha256 = $null
-    $tag = $null
-
+function Test-DotNet8Desktop {
     try {
-        $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/rishii-hub/crest/releases/latest' -Headers $headers -TimeoutSec 15
-        $tag = $rel.tag_name
-        $asset = $rel.assets | Where-Object { $_.name -eq 'Crest-win-x64.exe' } | Select-Object -First 1
+        $runtimes = & dotnet --list-runtimes 2>$null
+        return [bool]($runtimes | Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 8\.' })
+    } catch {
+        return $false
+    }
+}
+
+function Get-GitHubReleaseAsset {
+    param(
+        [string]$Repo,
+        [string]$AssetName,
+        [string]$FallbackTag,
+        [string]$FallbackUrl,
+        [int64]$FallbackSize,
+        [string]$FallbackSha256
+    )
+    $headers = @{ 'User-Agent' = 'win-setup-leve-installer'; 'Accept' = 'application/vnd.github+json' }
+    try {
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers $headers -TimeoutSec 15
+        $asset = $rel.assets | Where-Object { $_.name -eq $AssetName } | Select-Object -First 1
         if ($asset) {
-            $downloadUrl = $asset.browser_download_url
-            $expectedSize = [int64]$asset.size
+            $sha = $null
             if ($asset.digest -and $asset.digest -match '^sha256:([0-9a-fA-F]{64})$') {
-                $expectedSha256 = $Matches[1].ToUpperInvariant()
+                $sha = $Matches[1].ToUpperInvariant()
+            }
+            return [PSCustomObject]@{
+                Tag    = $rel.tag_name
+                Url    = $asset.browser_download_url
+                Size   = [int64]$asset.size
+                Sha256 = $sha
             }
         }
     } catch {
-        Write-Warning "API do GitHub indisponivel/rate limit ($($_.Exception.Message)). Usando release verificada v1.8.2 (fallback direto)."
-        $tag = 'v1.8.2'
-        $downloadUrl = 'https://github.com/rishii-hub/crest/releases/download/v1.8.2/Crest-win-x64.exe'
-        $expectedSize = 73975519
-        $expectedSha256 = 'A32F7D7D16A990A597FE8D59B7B49ED3F514E325F6A0246BCBCC6127AD4321CC'
+        Write-Warning "API do GitHub indisponivel/rate limit. Usando release verificada $FallbackTag (fallback direto)."
+    }
+    return [PSCustomObject]@{
+        Tag    = $FallbackTag
+        Url    = $FallbackUrl
+        Size   = $FallbackSize
+        Sha256 = $FallbackSha256
+    }
+}
+
+function Download-VerifiedFile {
+    param(
+        [string]$Url,
+        [string]$Dest,
+        [int64]$ExpectedSize,
+        [string]$ExpectedSha256
+    )
+    $dir = Split-Path -Parent $Dest
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    $tmp = "$Dest.download"
+    Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing
+    $actualSize = (Get-Item $tmp).Length
+    if ($ExpectedSize -gt 0 -and $actualSize -ne $ExpectedSize) {
+        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+        throw "Tamanho invalido ($actualSize != $ExpectedSize). Download abortado."
+    }
+    $hash = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToUpperInvariant()
+    if ($ExpectedSha256) {
+        if ($hash -ne $ExpectedSha256) {
+            Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+            throw "SHA-256 divergente! Esperado: $ExpectedSha256 | Recebido: $hash"
+        }
+        Write-Host "  SHA-256 verificado: $hash" -ForegroundColor Green
+    } else {
+        Write-Host "  SHA-256 local: $hash" -ForegroundColor DarkYellow
+    }
+    Move-Item $tmp $Dest -Force
+}
+
+if ($Profile) {
+    Write-Host "`n=== Instalando perfil: $($Profile.ToUpperInvariant()) ===" -ForegroundColor Cyan
+}
+
+# 1A. Crest (small / leve OU full / medio)
+if ($Crest -or $CrestSmall) {
+    $isSmall = [bool]$CrestSmall
+    $assetName = if ($isSmall) { 'Crest-win-x64-small.exe' } else { 'Crest-win-x64.exe' }
+    $label = if ($isSmall) { 'Crest small (leve, requer .NET 8 Desktop Runtime)' } else { 'Crest full standalone (sem precisar de .NET)' }
+    Write-Step $label
+
+    # Se estiver usando Crest, fecha Islet se estiver rodando
+    $runningIslet = Get-Process -Name 'Islet' -ErrorAction SilentlyContinue
+    if ($runningIslet) {
+        Invoke-Safe "Fechar Islet em execucao (evitar 2 notches)" {
+            $runningIslet | Stop-Process -Force
+            Write-Host "  Islet encerrado para evitar conflito com o Crest." -ForegroundColor DarkYellow
+        }
     }
 
-    if ($downloadUrl) {
-        Write-Host "  Release encontrada: $tag ($([math]::Round($expectedSize / 1MB, 1)) MB)"
-        Write-Host "  Destino: $CrestExe"
-        Invoke-Safe "Baixar $downloadUrl para $CrestExe" {
-            New-Item -ItemType Directory -Force -Path $CrestDir | Out-Null
-            $tmp = "$CrestExe.download"
-            Invoke-WebRequest -Uri $downloadUrl -OutFile $tmp -UseBasicParsing
-            $actualSize = (Get-Item $tmp).Length
-            if ($expectedSize -gt 0 -and $actualSize -ne $expectedSize) {
-                Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-                throw "Tamanho invalido ($actualSize != $expectedSize). Download abortado."
-            }
-            $hash = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToUpperInvariant()
-            if ($expectedSha256) {
-                if ($hash -ne $expectedSha256) {
-                    Remove-Item $tmp -Force -ErrorAction SilentlyContinue
-                    throw "SHA-256 divergente! Esperado: $expectedSha256 | Recebido: $hash"
+    if ($isSmall) {
+        if (Test-DotNet8Desktop) {
+            Write-Host "  .NET 8 Desktop Runtime detectado." -ForegroundColor Green
+        } else {
+            Write-Host "  .NET 8 Desktop Runtime nao encontrado." -ForegroundColor DarkYellow
+            if (Get-Command winget -ErrorAction SilentlyContinue) {
+                Invoke-Safe "Instalar .NET 8 Desktop Runtime via winget (Microsoft.DotNet.DesktopRuntime.8)" {
+                    winget install --id Microsoft.DotNet.DesktopRuntime.8 --exact --source winget
                 }
-                Write-Host "  SHA-256 verificado: $hash" -ForegroundColor Green
             } else {
-                Write-Host "  SHA-256 local (GitHub nao informou digest): $hash" -ForegroundColor DarkYellow
+                Write-Host "  Baixe manualmente em: https://dotnet.microsoft.com/download/dotnet/8.0" -ForegroundColor DarkYellow
             }
-            Move-Item $tmp $CrestExe -Force
-            Write-Host "  Crest instalado em $CrestExe" -ForegroundColor Green
-            Write-Host "  Aviso: Crest nao tem assinatura digital; o SmartScreen pode pedir confirmacao na 1a execucao." -ForegroundColor DarkYellow
         }
-    } else {
-        Write-Host "  Abra manualmente a pagina oficial para baixar 'Crest-win-x64.exe':" -ForegroundColor DarkYellow
-        Write-Host "  https://github.com/rishii-hub/crest/releases/latest"
+    }
+
+    $fbSize = if ($isSmall) { 29524584 } else { 73975519 }
+    $fbSha  = if ($isSmall) { 'BE61DC331D0E7C5E73884D4DDD5D4B0CB6C8896F288DEBCE50D76DB01A522026' } else { 'A32F7D7D16A990A597FE8D59B7B49ED3F514E325F6A0246BCBCC6127AD4321CC' }
+    $fbUrl  = "https://github.com/rishii-hub/crest/releases/download/v1.8.2/$assetName"
+
+    $info = Get-GitHubReleaseAsset -Repo 'rishii-hub/crest' -AssetName $assetName -FallbackTag 'v1.8.2' -FallbackUrl $fbUrl -FallbackSize $fbSize -FallbackSha256 $fbSha
+    Write-Host "  Release: $($info.Tag) ($([math]::Round($info.Size / 1MB, 2)) MB)"
+    Write-Host "  Destino: $CrestExe"
+    Invoke-Safe "Baixar $($info.Url) para $CrestExe" {
+        Download-VerifiedFile -Url $info.Url -Dest $CrestExe -ExpectedSize $info.Size -ExpectedSha256 $info.Sha256
+        Write-Host "  Crest instalado em $CrestExe" -ForegroundColor Green
+        Write-Host "  Aviso: Crest nao tem assinatura digital; o SmartScreen pode pedir confirmacao na 1a execucao." -ForegroundColor DarkYellow
     }
 
     if ($CrestStartup) {
@@ -138,18 +233,52 @@ if ($Crest) {
     }
 }
 
+# 1B. Islet (perfil mais pesado / mais recursos)
+if ($Islet) {
+    Write-Step "Islet (Electron 45 - mixer por app, OBS, notificacoes com acoes)"
+    Write-Host "  Avisos de auditoria (ver analysis/Islet.md):" -ForegroundColor DarkYellow
+    Write-Host "   - Instalador nao assinado (SmartScreen/Smart App Control pode avisar)."
+    Write-Host "   - Instala em Program Files (pede UAC/Admin)."
+    Write-Host "   - Cria regra de firewall 'Islet Phone drop' (rede privada)."
+    Write-Host "   - Envia 3 eventos minimos PostHog (start/update/quit)."
+
+    $runningCrest = Get-Process -Name 'Crest' -ErrorAction SilentlyContinue
+    if ($runningCrest) {
+        Invoke-Safe "Fechar Crest em execucao (evitar 2 notches)" {
+            $runningCrest | Stop-Process -Force
+            Write-Host "  Crest encerrado para evitar conflito com o Islet." -ForegroundColor DarkYellow
+        }
+    }
+
+    $info = Get-GitHubReleaseAsset -Repo 'goprocker/Islet' -AssetName 'Islet-Setup-2.6.21.exe' -FallbackTag 'v2.6.21' `
+        -FallbackUrl 'https://github.com/goprocker/Islet/releases/download/v2.6.21/Islet-Setup-2.6.21.exe' `
+        -FallbackSize 118890156 `
+        -FallbackSha256 '7188E158EBDAA53A5F19B4F0C046365F5610D5C0C3E04685246E59B80DAB3E7A'
+
+    $setupFile = Join-Path $env:TEMP 'Islet-Setup.exe'
+    Write-Host "  Release: $($info.Tag) ($([math]::Round($info.Size / 1MB, 2)) MB)"
+    Invoke-Safe "Baixar $($info.Url) e executar instalador oficial NSIS" {
+        Download-VerifiedFile -Url $info.Url -Dest $setupFile -ExpectedSize $info.Size -ExpectedSha256 $info.Sha256
+        Write-Host "  Abrindo instalador oficial do Islet (conclua o assistente na tela)..." -ForegroundColor Cyan
+        Start-Process -FilePath $setupFile -Wait
+        Remove-Item $setupFile -Force -ErrorAction SilentlyContinue
+        if (Test-Path $IsletExe) {
+            Write-Host "  Islet instalado em $IsletExe" -ForegroundColor Green
+        }
+    }
+}
+
 # 2. Rainmeter
 if ($Rainmeter) {
     Write-Step "Rainmeter (motor oficial assinado)"
-    $rmExe = 'C:\Program Files\Rainmeter\Rainmeter.exe'
-    if (Test-Path $rmExe) {
-        Write-Host "  Rainmeter ja esta instalado em $rmExe" -ForegroundColor Green
+    if (Test-Path $RmExe) {
+        Write-Host "  Rainmeter ja esta instalado em $RmExe" -ForegroundColor Green
     } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
         Invoke-Safe "Instalar Rainmeter via winget (Rainmeter.Rainmeter)" {
             winget install --id Rainmeter.Rainmeter --exact --source winget
         }
     } else {
-        Write-Host "  winget nao disponivel. Baixe o instalador oficial assinado em: https://www.rainmeter.net/" -ForegroundColor DarkYellow
+        Write-Host "  winget nao disponivel. Baixe em: https://www.rainmeter.net/" -ForegroundColor DarkYellow
     }
 }
 
@@ -179,8 +308,6 @@ if ($Skins) {
         if ($rmProc) {
             Start-Process -FilePath $rmProc[0].MainModule.FileName -ArgumentList '!RefreshApp'
             Write-Host "  Rainmeter atualizado (!RefreshApp)." -ForegroundColor Green
-        } elseif (Test-Path 'C:\Program Files\Rainmeter\Rainmeter.exe') {
-            Write-Host "  Abra o Rainmeter e carregue 3-4 widgets: Clock, Date/Calendar, Battery, Utilities\WiFi ou Volume."
         }
     }
 }
@@ -190,15 +317,66 @@ if ($TranslucentTB) {
     Write-Step "TranslucentTB (barra de tarefas transparente)"
     $ttbInstalled = try { Get-AppxPackage -Name '*TranslucentTB*' -ErrorAction SilentlyContinue } catch { $null }
     if ($ttbInstalled) {
-        Write-Host "  TranslucentTB ja instalado (Store/MSIX)." -ForegroundColor Green
+        Write-Host "  TranslucentTB ja instalado (Store/MSIX v$($ttbInstalled.Version))." -ForegroundColor Green
     } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
         Invoke-Safe "Instalar TranslucentTB via winget (CharlesMilette.TranslucentTB)" {
             winget install --id CharlesMilette.TranslucentTB --exact --source winget
         }
     } else {
-        Write-Host "  Recomendado (assinado): abra a Microsoft Store e procure 'TranslucentTB'" -ForegroundColor DarkYellow
+        Write-Host "  Recomendado (assinado): Microsoft Store -> 'TranslucentTB'" -ForegroundColor DarkYellow
         Write-Host "  Link direto: ms-windows-store://pdp/?ProductId=9PF4KZ2VN4W9"
-        Write-Host "  Alternativa portatil (Windows 11): https://github.com/TranslucentTB/TranslucentTB/releases/latest"
+    }
+}
+
+# 5. Abrir os apps automaticamente ao finalizar (a menos que -NoLaunch seja passado)
+if (-not $NoLaunch -and ($Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $TranslucentTB)) {
+    Write-Step "Iniciando apps instalados"
+
+    if (($Crest -or $CrestSmall) -and (Test-Path $CrestExe)) {
+        if (-not (Get-Process -Name 'Crest' -ErrorAction SilentlyContinue)) {
+            Invoke-Safe "Abrir Crest ($CrestExe)" {
+                Start-Process -FilePath $CrestExe -WorkingDirectory $CrestDir
+                Write-Host "  Crest iniciado." -ForegroundColor Green
+            }
+        } else {
+            Write-Host "  Crest ja esta rodando." -ForegroundColor Green
+        }
+    }
+
+    if ($Islet -and (Test-Path $IsletExe)) {
+        if (-not (Get-Process -Name 'Islet' -ErrorAction SilentlyContinue)) {
+            Invoke-Safe "Abrir Islet ($IsletExe)" {
+                Start-Process -FilePath $IsletExe
+                Write-Host "  Islet iniciado." -ForegroundColor Green
+            }
+        } else {
+            Write-Host "  Islet ja esta rodando." -ForegroundColor Green
+        }
+    }
+
+    if ($Rainmeter -and (Test-Path $RmExe)) {
+        if (-not (Get-Process -Name 'Rainmeter' -ErrorAction SilentlyContinue)) {
+            Invoke-Safe "Abrir Rainmeter ($RmExe)" {
+                Start-Process -FilePath $RmExe
+                Write-Host "  Rainmeter iniciado." -ForegroundColor Green
+            }
+        } else {
+            Write-Host "  Rainmeter ja esta rodando." -ForegroundColor Green
+        }
+    }
+
+    if ($TranslucentTB) {
+        if (-not (Get-Process -Name 'TranslucentTB' -ErrorAction SilentlyContinue)) {
+            $ttbPkg = try { Get-AppxPackage -Name '*TranslucentTB*' -ErrorAction SilentlyContinue } catch { $null }
+            if ($ttbPkg) {
+                Invoke-Safe "Abrir TranslucentTB (Store app)" {
+                    Start-Process "explorer.exe" -ArgumentList "shell:AppsFolder\$($ttbPkg.PackageFamilyName)!TranslucentTB"
+                    Write-Host "  TranslucentTB iniciado." -ForegroundColor Green
+                }
+            }
+        } else {
+            Write-Host "  TranslucentTB ja esta rodando." -ForegroundColor Green
+        }
     }
 }
 

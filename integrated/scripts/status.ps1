@@ -5,29 +5,55 @@ $DocsDir = [Environment]::GetFolderPath('MyDocuments')
 if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
 $SkinsDst = Join-Path $DocsDir 'Rainmeter\Skins\EveryThing-UI'
 $CrestExe = Join-Path $env:LOCALAPPDATA 'Programs\Crest\Crest.exe'
+$IsletExe = 'C:\Program Files\Islet\Islet.exe'
 $StartupDir = [Environment]::GetFolderPath('Startup')
 if (-not $StartupDir) { $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup' }
 $CrestLnk = Join-Path $StartupDir 'Crest.lnk'
 $RmExe = 'C:\Program Files\Rainmeter\Rainmeter.exe'
 
 $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
-Write-Host "`n=== Status - Setup Windows Leve ===" -ForegroundColor Cyan
+Write-Host "`n=== Status - Setup Windows ===" -ForegroundColor Cyan
 if ($cv) {
     Write-Host "Sistema: Windows $($cv.DisplayVersion) Build $($cv.CurrentBuild).$($cv.UBR)"
 }
 
+$hasDotNet8 = $false
+try {
+    $rt = & dotnet --list-runtimes 2>$null
+    $hasDotNet8 = [bool]($rt | Where-Object { $_ -match '^Microsoft\.WindowsDesktop\.App 8\.' })
+} catch { }
+Write-Host ".NET 8 Desktop Runtime: $(if ($hasDotNet8) { 'Instalado' } else { 'Nao instalado' })"
+
+$crestDetail = if (Test-Path $CrestExe) {
+    $mb = [math]::Round((Get-Item $CrestExe).Length / 1MB, 1)
+    $kind = if ($mb -gt 45) { 'full standalone' } else { 'small (.NET 8)' }
+    $st = try { if (Test-Path $CrestLnk) { 'startup ativo' } else { 'startup manual' } } catch { 'startup ?' }
+    "$mb MB ($kind, $st)"
+} else {
+    'Nao instalado'
+}
+
 $ttbPkg = try { Get-AppxPackage -Name '*TranslucentTB*' -ErrorAction SilentlyContinue } catch { $null }
-$skinsSize = if (Test-Path $SkinsDst) {
+$skinsInstalled = try { Test-Path $SkinsDst } catch { $false }
+$skinsSize = if ($skinsInstalled) {
     $bytes = (Get-ChildItem -Recurse -File $SkinsDst -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
     "$([math]::Round($bytes / 1KB, 1)) KB"
-} else { 'Nao instalado' }
+} else {
+    'Nao instalado'
+}
 
 $rows = @(
     [PSCustomObject]@{
         Componente = 'Crest'
         Instalado  = Test-Path $CrestExe
         Rodando    = [bool](Get-Process -Name 'Crest' -ErrorAction SilentlyContinue)
-        Detalhe    = if (Test-Path $CrestLnk) { 'Startup: atalho ativo' } else { 'Startup: manual' }
+        Detalhe    = $crestDetail
+    },
+    [PSCustomObject]@{
+        Componente = 'Islet'
+        Instalado  = Test-Path $IsletExe
+        Rodando    = [bool](Get-Process -Name 'Islet' -ErrorAction SilentlyContinue)
+        Detalhe    = if (Test-Path $IsletExe) { $IsletExe } else { 'Nao instalado' }
     },
     [PSCustomObject]@{
         Componente = 'Rainmeter'
@@ -37,7 +63,7 @@ $rows = @(
     },
     [PSCustomObject]@{
         Componente = 'EveryThing-UI Slim'
-        Instalado  = Test-Path $SkinsDst
+        Instalado  = $skinsInstalled
         Rodando    = '-'
         Detalhe    = $skinsSize
     },
