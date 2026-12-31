@@ -7,7 +7,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
 
 $ui = @{}
-foreach ($n in 'Preview', 'Neon', 'Feudal', 'City', 'CityBox', 'CityHint', 'CityOk', 'CityStatus', 'CityPopup', 'Cities', 'Video', 'NoPreview', 'UninstallMenu', 'UninstallPopup', 'PickWall', 'GetLively', 'ModeFull', 'ModeApps', 'ModeTheme', 'ThemePanel', 'ProfilePanel', 'Page', 'Root', 'Mode', 'Running', 'RunText', 'RunStep', 'RunBar', 'RunLog', 'Details', 'LogPopup', 'StatusPopup', 'StatusList', 'WallInfo', 'Remove', 'Leve', 'Medio', 'Islet', 'Simulate', 'Install', 'RemoveTheme', 'Status', 'Uninstall') {
+foreach ($n in 'Preview', 'Neon', 'Feudal', 'City', 'CityBox', 'CityHint', 'CityOk', 'CityStatus', 'CityPopup', 'Cities', 'Video', 'NoPreview', 'UninstallMenu', 'UninstallPopup', 'PickWall', 'GetLively', 'ModeFull', 'ModeApps', 'ModeTheme', 'ThemePanel', 'ProfilePanel', 'Page', 'Root', 'Mode', 'Running', 'RunText', 'RunStep', 'RunBar', 'RunLog', 'Details', 'LogPopup', 'StatusPopup', 'StatusList', 'WallInfo', 'Remove', 'Leve', 'Medio', 'Completo', 'Simulate', 'Install', 'RemoveTheme', 'Status', 'Uninstall', 'Dots', 'StepTitle', 'StepCount', 'StepMode', 'StepCity', 'StepReview', 'Summary', 'Back', 'Next', 'Overlay', 'UseDock') {
     $ui[$n] = $window.FindName($n)
 }
 
@@ -26,8 +26,39 @@ function Set-PreviewImage([string]$File) {
     $ui.Preview.Source = $img
 }
 
+# ---------- Animacoes ----------
+function New-Animation([double]$From, [double]$To, [int]$Ms) {
+    $a = New-Object Windows.Media.Animation.DoubleAnimation $From, $To, (New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($Ms)))
+    $a.EasingFunction = New-Object Windows.Media.Animation.CubicEase -Property @{ EasingMode = 'EaseOut' }
+    $a
+}
+
+# aparece deslizando de FromX ate o lugar
+function Start-Enter($Element, [double]$FromX = 0, [int]$Ms = 240) {
+    $Element.BeginAnimation([Windows.UIElement]::OpacityProperty, (New-Animation 0 1 $Ms))
+    if ($FromX) {
+        $Element.RenderTransform = New-Object Windows.Media.TranslateTransform
+        $Element.RenderTransform.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, (New-Animation $FromX 0 $Ms))
+    }
+}
+
+# cartao cresce um pouco com o mouse em cima
+function Add-Lift($Element) {
+    $Element.RenderTransformOrigin = New-Object Windows.Point 0.5, 0.5
+    $Element.RenderTransform = New-Object Windows.Media.ScaleTransform 1, 1
+    $Element.Add_MouseEnter({ param($s) foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $s.RenderTransform.BeginAnimation($p, (New-Animation $s.RenderTransform.ScaleX 1.012 140)) } })
+    $Element.Add_MouseLeave({ param($s) foreach ($p in [Windows.Media.ScaleTransform]::ScaleXProperty, [Windows.Media.ScaleTransform]::ScaleYProperty) { $s.RenderTransform.BeginAnimation($p, (New-Animation $s.RenderTransform.ScaleX 1 140)) } })
+}
+
+# widgets e dock desenhados sobre a previa
+. (Join-Path $PSScriptRoot 'dock.ps1')
+. (Join-Path $PSScriptRoot 'preview.ps1')
+
 # Mostra o wallpaper que a pessoa carregou; sem ele, o modelo do tema
 function Update-Preview {
+    Update-Overlay
+    Start-Enter $ui.Preview 0 350
+    Start-Enter $ui.Overlay 0 350
     $ui.Video.Stop(); $ui.Video.Source = $null
     $ui.Video.Visibility = 'Collapsed'; $ui.NoPreview.Visibility = 'Collapsed'; $ui.Preview.Visibility = 'Visible'
     if ($script:wallpaper) {
@@ -40,10 +71,10 @@ function Update-Preview {
         }
         return
     }
-    $file = Join-Path $Root "theme\$script:theme\video-preview.png"
-    if (-not (Test-Path $file)) { $file = Join-Path $Root "theme\$script:theme\preview.png" }
+    $file = Get-TemplateImage
     if (Test-Path $file) { Set-PreviewImage $file }
 }
+$ui.UseDock.Add_Click({ Update-Overlay })
 $ui.Video.Add_MediaEnded({ $ui.Video.Position = [TimeSpan]::Zero; $ui.Video.Play() })
 $ui.Video.Add_MediaFailed({ $ui.Video.Visibility = 'Collapsed'; $ui.NoPreview.Visibility = 'Visible' })
 function Select-Theme([string]$Theme) {
@@ -52,6 +83,7 @@ function Select-Theme([string]$Theme) {
     if (Get-Command Update-WallInfo -ErrorAction SilentlyContinue) { Update-WallInfo }
     Update-Preview
 }
+Start-DockLoad
 $ui.Neon.Add_Checked({ Select-Theme 'neon' })
 $ui.Feudal.Add_Checked({ Select-Theme 'feudal' })
 Update-Preview
@@ -147,7 +179,9 @@ Update-CityBox
 # Wallpaper: modelo do tema ou arquivo da pessoa
 . (Join-Path $PSScriptRoot 'lib.ps1')
 function Update-WallInfo {
-    $has = [bool](Get-Lively)
+    # consultar o Lively custa 0,2 s: so repete enquanto nao estiver instalado
+    if (-not $script:hasLively) { $script:hasLively = [bool](Get-Lively) }
+    $has = $script:hasLively
     $ui.GetLively.Visibility = if ($has) { 'Collapsed' } else { 'Visible' }
     $ui.WallInfo.Text = if ($script:wallpaper) { Split-Path -Leaf $script:wallpaper }
         elseif ($has) { '' } else { 'Sem Lively: somente imagem parada' }
@@ -167,7 +201,6 @@ $ui.PickWall.Add_Click({
     $dialog.Filter = if (Get-Lively) { "Video, gif ou imagem|*.mp4;*.webm;*.mkv;*.mov;*.avi;*.gif;$images" } else { "Imagem|$images" }
     if ($dialog.ShowDialog($window)) { Set-CustomWallpaper $dialog.FileName }
 })
-$ui.GetLively.Add_Click({ Start-Setup 'install.ps1' "-Lively $(Get-DryRunFlag)" })
 $window.Add_Activated({ Update-WallInfo })
 Update-WallInfo
 
@@ -177,6 +210,7 @@ function Get-ThemeArgs {
     if ($script:cityData -and $ui.City.Text -eq $script:loadedCity) { $p.CityData = $script:cityData }
     elseif ($typed -and $ui.City.Text -ne $script:loadedCity) { $p.City = $typed }
     if ($script:wallpaper) { $p.Wallpaper = $script:wallpaper }
+    if (-not $ui.UseDock.IsChecked) { $p.NoDock = $true }
     $p
 }
 
@@ -191,7 +225,7 @@ function Add-Log([string]$Line) {
 }
 
 # enquanto uma tarefa roda, o proprio botao de instalar vira a barra de progresso
-$locked = 'ThemePanel', 'ProfilePanel', 'ModeFull', 'ModeApps', 'ModeTheme', 'Simulate', 'Status', 'UninstallMenu'
+$locked = 'Back', 'Simulate', 'Status', 'UninstallMenu'
 
 function Get-StepTotal([string]$Script, [hashtable]$Parameters) {
     if ($Script -ne 'install.ps1') { return 0 }   # desconhecido: a barra avanca devagar
@@ -224,6 +258,7 @@ function Start-Setup([string]$Script, [hashtable]$Parameters, [string]$Title) {
         Async = $shell.BeginInvoke($in, $out)
     }
 
+    Show-Step 'StepReview'   # o progresso fica na ultima etapa
     $ui.RunLog.Clear()
     $ui.RunBar.Value = 0
     $ui.RunText.Text = "$Title..."
@@ -315,19 +350,98 @@ $window.Add_Closing({
     }
 })
 
-# o que instalar: perfil completo, so aplicativos ou so o tema
+# ---------- Etapas ----------
+# uma decisao por tela; o modo escolhido define quais etapas aparecem
+$titles = @{
+    StepMode = 'O que instalar?'; ThemePanel = 'Escolha o visual'; StepCity = 'Cidade do clima'
+    ProfilePanel = 'Escolha o notch'; StepReview = 'Revisar e instalar'
+}
+$script:step = 'StepMode'
+
+function Get-Steps {
+    'StepMode'
+    if (-not $ui.ModeApps.IsChecked) { 'ThemePanel'; 'StepCity' }
+    if (-not $ui.ModeTheme.IsChecked) { 'ProfilePanel' }
+    'StepReview'
+}
+
+function Update-Summary {
+    $rows = [ordered]@{}
+    $rows['Instalar'] = if ($ui.ModeApps.IsChecked) { "S$([char]0x00F3) aplicativos" }
+        elseif ($ui.ModeTheme.IsChecked) { "S$([char]0x00F3) o tema" } else { 'Tudo' }
+    if (-not $ui.ModeApps.IsChecked) {
+        $rows['Wallpaper'] = if ($script:wallpaper) { Split-Path -Leaf $script:wallpaper }
+            elseif ($script:theme -eq 'feudal') { "Jap$([char]0x00E3)o Feudal" } else { 'Neon City' }
+        $rows['Dock'] = if ($ui.UseDock.IsChecked) { 'Sim, barra de tarefas oculta' } else { "N$([char]0x00E3)o" }
+        $rows['Cidade'] = if ($ui.City.Text.Trim()) { $ui.City.Text.Trim() } else { "n$([char]0x00E3)o informada" }
+    }
+    if (-not $ui.ModeTheme.IsChecked) {
+        $rows['Notch'] = if ($ui.Leve.IsChecked) { 'Leve (Crest small)' }
+            elseif ($ui.Completo.IsChecked) { 'Completo (Crest novo)' } else { "M$([char]0x00E9)dio (V-Notch)" }
+    }
+    $ui.Summary.Children.Clear()
+    foreach ($key in $rows.Keys) {
+        $line = New-Object Windows.Controls.DockPanel
+        $line.Margin = '0,0,0,10'
+        $label = New-Object Windows.Controls.TextBlock
+        $label.Text = $key
+        $label.Style = $window.Resources['Label']
+        $value = New-Object Windows.Controls.TextBlock
+        $value.Text = $rows[$key]
+        $value.TextTrimming = 'CharacterEllipsis'
+        [void]$line.Children.Add($label)
+        [void]$line.Children.Add($value)
+        [void]$ui.Summary.Children.Add($line)
+    }
+}
+
+function Show-Step([string]$Name) {
+    $previous = $script:step
+    $script:step = $Name
+    $steps = @(Get-Steps)
+    $index = [array]::IndexOf($steps, $Name)
+    $direction = [math]::Sign($index - [array]::IndexOf($steps, $previous))
+    foreach ($key in $titles.Keys) { $ui[$key].Visibility = if ($key -eq $Name) { 'Visible' } else { 'Collapsed' } }
+    $ui.CityPopup.IsOpen = $false
+    $ui.StepTitle.Text = $titles[$Name]
+    $ui.StepCount.Text = "Etapa $($index + 1) de $($steps.Count)"
+    $ui.Back.Visibility = if ($index -gt 0) { 'Visible' } else { 'Hidden' }
+    $ui.Next.Visibility = if ($index -lt $steps.Count - 1) { 'Visible' } else { 'Hidden' }
+    $ui.Dots.Children.Clear()
+    for ($i = 0; $i -lt $steps.Count; $i++) {
+        $dot = New-Object Windows.Controls.Border
+        $dot.Width = (680 - 8 * ($steps.Count - 1)) / $steps.Count
+        $dot.Height = 3
+        $dot.Margin = if ($i -lt $steps.Count - 1) { '0,0,8,0' } else { '0' }
+        $dot.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, $(if ($i -le $index) { 'Fg' } else { 'Line' }))
+        [void]$ui.Dots.Children.Add($dot)
+        if ($direction -gt 0 -and $i -eq $index) { Start-Enter $dot 0 450 }
+    }
+    if ($Name -eq 'ThemePanel') { Update-Overlay }
+    if ($Name -eq 'StepReview') { Update-Summary }
+    if ($direction) { Start-Enter $ui[$Name] (32 * $direction); Start-Enter $ui.StepTitle (16 * $direction) }
+}
+
+function Move-Step([int]$Delta) {
+    $steps = @(Get-Steps)
+    $index = [array]::IndexOf($steps, $script:step) + $Delta
+    if ($index -ge 0 -and $index -lt $steps.Count) { Show-Step $steps[$index] }
+}
+$ui.Back.Add_Click({ Move-Step -1 })
+$ui.Next.Add_Click({ Move-Step 1 })
+
 function Update-Mode {
-    $ui.ThemePanel.IsEnabled = -not $ui.ModeApps.IsChecked
-    $ui.ThemePanel.Opacity = if ($ui.ModeApps.IsChecked) { 0.35 } else { 1 }
-    $ui.ProfilePanel.IsEnabled = -not $ui.ModeTheme.IsChecked
-    $ui.ProfilePanel.Opacity = if ($ui.ModeTheme.IsChecked) { 0.35 } else { 1 }
     $ui.Install.Content = if ($ui.ModeApps.IsChecked) { 'Instalar somente os aplicativos' }
-        elseif ($ui.ModeTheme.IsChecked) { 'Aplicar somente o tema' } else { 'Instalar perfil completo' }
+        elseif ($ui.ModeTheme.IsChecked) { 'Aplicar somente o tema' } else { 'Instalar tudo' }
+    Show-Step $script:step
 }
 foreach ($n in 'ModeFull', 'ModeApps', 'ModeTheme') { $ui[$n].Add_Checked({ Update-Mode }) }
+Show-Step 'StepMode'
+foreach ($n in 'ModeFull', 'ModeApps', 'ModeTheme', 'Leve', 'Medio', 'Completo') { Add-Lift $ui[$n] }
+$window.Add_Loaded({ Start-Enter $ui.Root 0 320 })
 
 function Get-InstallArgs {
-    $name = if ($ui.Leve.IsChecked) { 'leve' } elseif ($ui.Islet.IsChecked) { 'islet' } else { 'medio' }
+    $name = if ($ui.Leve.IsChecked) { 'leve' } elseif ($ui.Completo.IsChecked) { 'completo' } else { 'medio' }
     if ($ui.ModeTheme.IsChecked) { $p = Get-ThemeArgs; $p.Rainmeter = $true; $p.Theme = $true }
     elseif ($ui.ModeApps.IsChecked) { $p = @{ Profile = $name; NoTheme = $true } }
     else { $p = Get-ThemeArgs; $p.Profile = $name }
@@ -347,7 +461,7 @@ $ui.Remove.Add_Click({
     if (Confirm-Action $text) { Start-Setup 'uninstall.ps1' @{} 'Remover tema, Crest e skins' }
 })
 $ui.Uninstall.Add_Click({
-    $text = 'DESINSTALAR Crest, Islet, Rainmeter e TranslucentTB e APAGAR os arquivos e ajustes deles. Continuar?'
+    $text = 'DESINSTALAR Crest, V-Notch, Rainmeter e TranslucentTB e APAGAR os arquivos e ajustes deles. Continuar?'
     if (Confirm-Action $text) { Start-Setup 'uninstall.ps1' @{ Full = $true } 'Desinstalar tudo' }
 })
 

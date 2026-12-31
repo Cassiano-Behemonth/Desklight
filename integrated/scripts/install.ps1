@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('leve', 'medio', 'islet')]
+    [ValidateSet('leve', 'medio', 'completo')]
     [string]$Profile,
     [switch]$All,
-    [switch]$Crest,
     [switch]$CrestSmall,
-    [switch]$Islet,
+    [switch]$Crest,
+    [switch]$VNotch,
     [switch]$Rainmeter,
     [switch]$Skins,
     [switch]$TranslucentTB,
@@ -13,6 +13,7 @@ param(
     [switch]$NoLaunch,
     [switch]$Theme,
     [switch]$NoTheme,
+    [switch]$NoDock,
     [ValidateSet('neon', 'feudal')]
     [string]$ThemeName = 'neon',
     [string]$City,
@@ -34,13 +35,13 @@ if ($All -and -not $Profile) {
 }
 
 # Menu interativo se nenhum perfil/flag for passado
-$anyFlag = [bool]$Profile -or $Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $Skins -or $TranslucentTB -or $Theme -or $Lively
+$anyFlag = [bool]$Profile -or $CrestSmall -or $Crest -or $VNotch -or $Rainmeter -or $Skins -or $TranslucentTB -or $Theme -or $Lively
 if (-not $anyFlag) {
-    Write-Host "`n=== Setup Windows (Crest / Islet + Rainmeter + EveryThing-UI Slim + TranslucentTB) ===" -ForegroundColor Cyan
+    Write-Host "`n=== Setup Windows (Crest / V-Notch + Rainmeter + EveryThing-UI Slim + TranslucentTB) ===" -ForegroundColor Cyan
     Write-Host "Escolha o perfil:"
     Write-Host "  [1] LEVE   - Crest small (28 MB, requer .NET 8) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
-    Write-Host "  [2] MEDIO  - Crest full standalone (70 MB, sem .NET) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
-    Write-Host "  [3] ISLET  - Islet (113 MB, Electron, mixer por app + OBS) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
+    Write-Host "  [2] MEDIO  - V-Notch (36 MB, letras, mixer por app, arquivos e busca) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
+    Write-Host "  [3] COMPLETO - Crest do Namanjeet13 (83 MB, sem .NET, Discord e widgets no notch) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
     Write-Host "  [4] Apenas EveryThing-UI Slim (skins)"
     Write-Host "  [5] Apenas um tema (wallpaper + widgets; instala o Rainmeter se faltar)"
     Write-Host "  [6] Remover o tema (volta ao wallpaper anterior)"
@@ -50,7 +51,7 @@ if (-not $anyFlag) {
     switch ($choice) {
         '1' { $Profile = 'leve' }
         '2' { $Profile = 'medio' }
-        '3' { $Profile = 'islet' }
+        '3' { $Profile = 'completo' }
         '4' { $Skins = $true }
         '5' {
             $Rainmeter = $true
@@ -120,14 +121,14 @@ if ($Profile) {
             $Skins = $true
             $TranslucentTB = $true
         }
-        'medio' {
+        'completo' {
             $Crest = $true
             $Rainmeter = $true
             $Skins = $true
             $TranslucentTB = $true
         }
-        'islet' {
-            $Islet = $true
+        'medio' {
+            $VNotch = $true
             $Rainmeter = $true
             $Skins = $true
             $TranslucentTB = $true
@@ -138,9 +139,9 @@ if ($Profile) {
 # Os perfis aplicam um tema por padrao (use -NoTheme para pular)
 if ($Profile -and -not $NoTheme) { $Theme = $true }
 
-# Impede rodar/instalar Crest e Islet no mesmo comando (dois notches empilhados)
-if (($Crest -or $CrestSmall) -and $Islet) {
-    throw "Escolha apenas UM notch por vez: Crest (-Crest / -CrestSmall) OU Islet (-Islet)."
+# Um notch por vez
+if (@($CrestSmall, $Crest, $VNotch | Where-Object { $_ }).Count -gt 1) {
+    throw "Escolha apenas UM notch por vez: -CrestSmall, -Crest ou -VNotch."
 }
 
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -150,7 +151,7 @@ if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
 $SkinsDst = Join-Path $DocsDir 'Rainmeter\Skins\EveryThing-UI'
 $CrestDir = Join-Path $env:LOCALAPPDATA 'Programs\Crest'
 $CrestExe = Join-Path $CrestDir 'Crest.exe'
-$IsletExe = 'C:\Program Files\Islet\Islet.exe'
+$VNotchExe = Join-Path $env:LOCALAPPDATA 'Programs\V-Notch\V-Notch.exe'
 $RmExe = 'C:\Program Files\Rainmeter\Rainmeter.exe'
 $StartupDir = [Environment]::GetFolderPath('Startup')
 if (-not $StartupDir) { $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup' }
@@ -242,53 +243,76 @@ function Download-VerifiedFile {
     Move-Item $tmp $Dest -Force
 }
 
+# Fecha os outros notches e tira eles da inicializacao (evita dois empilhados)
+function Disable-OtherNotch([string[]]$Names) {
+    $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $values = @{ 'Crest' = 'Crest'; 'V-Notch' = 'V-Notch'; 'Islet' = 'electron.app.Islet' }
+    foreach ($name in $Names) {
+        $running = Get-Process -Name $name -ErrorAction SilentlyContinue
+        if ($running) { Invoke-Safe "Fechar $name (evitar 2 notches)" { $running | Stop-Process -Force } }
+        if (Get-ItemProperty $run -Name $values[$name] -ErrorAction SilentlyContinue) {
+            Invoke-Safe "Tirar $name da inicializacao" { Remove-ItemProperty $run -Name $values[$name] }
+        }
+        if ($name -eq 'Crest' -and (Test-Path $CrestLnk)) { Invoke-Safe "Remover $CrestLnk" { Remove-Item $CrestLnk -Force } }
+    }
+}
+
 if ($Profile) {
     Write-Host "`n=== Instalando perfil: $($Profile.ToUpperInvariant()) ===" -ForegroundColor Cyan
 }
 
-# 1A. Crest (small / leve OU full / medio)
-if ($Crest -or $CrestSmall) {
-    $isSmall = [bool]$CrestSmall
-    $assetName = if ($isSmall) { 'Crest-win-x64-small.exe' } else { 'Crest-win-x64.exe' }
-    $label = if ($isSmall) { 'Crest small (leve, requer .NET 8 Desktop Runtime)' } else { 'Crest full standalone (sem precisar de .NET)' }
-    Write-Step $label
+# Os dois Crest usam a mesma pasta; so o do perfil completo traz Uninstall.exe
+$CrestUninst = Join-Path $CrestDir 'Uninstall.exe'
 
-    # Se estiver usando Crest, fecha Islet se estiver rodando
-    $runningIslet = Get-Process -Name 'Islet' -ErrorAction SilentlyContinue
-    if ($runningIslet) {
-        Invoke-Safe "Fechar Islet em execucao (evitar 2 notches)" {
-            $runningIslet | Stop-Process -Force
-            Write-Host "  Islet encerrado para evitar conflito com o Crest." -ForegroundColor DarkYellow
-        }
-    }
+# Os dois gravam settings.json com formatos diferentes: guarda o de um e devolve o do outro
+function Switch-CrestSettings([string]$From, [string]$To) {
+    $dir = Join-Path $env:APPDATA 'Crest'
+    $current = Join-Path $dir 'settings.json'
+    $saved = Join-Path $dir "settings.$To.json"
+    if (Test-Path $current) { Invoke-Safe "Guardar os ajustes do Crest $From" { Move-Item $current (Join-Path $dir "settings.$From.json") -Force } }
+    if (Test-Path $saved) { Invoke-Safe "Restaurar os ajustes do Crest $To" { Move-Item $saved $current -Force } }
+}
 
-    if ($isSmall) {
-        if (Test-DotNet8Desktop) {
-            Write-Host "  .NET 8 Desktop Runtime detectado." -ForegroundColor Green
-        } else {
-            Write-Host "  .NET 8 Desktop Runtime nao encontrado." -ForegroundColor DarkYellow
-            if (Get-Command winget -ErrorAction SilentlyContinue) {
-                Invoke-Safe "Instalar .NET 8 Desktop Runtime via winget (Microsoft.DotNet.DesktopRuntime.8)" {
-                    Invoke-Winget 'install' 'Microsoft.DotNet.DesktopRuntime.8' '.NET 8 Desktop Runtime' @('--silent')
-                }
-            } else {
-                Write-Host "  Baixe manualmente em: https://dotnet.microsoft.com/download/dotnet/8.0" -ForegroundColor DarkYellow
+# 1A. Crest small (leve)
+if ($CrestSmall) {
+    Write-Step 'Crest small (leve, requer .NET 8 Desktop Runtime)'
+
+    if (Test-DotNet8Desktop) {
+        Write-Host "  .NET 8 Desktop Runtime detectado." -ForegroundColor Green
+    } else {
+        Write-Host "  .NET 8 Desktop Runtime nao encontrado." -ForegroundColor DarkYellow
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+            Invoke-Safe "Instalar .NET 8 Desktop Runtime via winget (Microsoft.DotNet.DesktopRuntime.8)" {
+                Invoke-Winget 'install' 'Microsoft.DotNet.DesktopRuntime.8' '.NET 8 Desktop Runtime' @('--silent')
             }
+        } else {
+            Write-Host "  Baixe manualmente em: https://dotnet.microsoft.com/download/dotnet/8.0" -ForegroundColor DarkYellow
         }
     }
 
-    $fbSize = if ($isSmall) { 29524584 } else { 73975519 }
-    $fbSha  = if ($isSmall) { 'BE61DC331D0E7C5E73884D4DDD5D4B0CB6C8896F288DEBCE50D76DB01A522026' } else { 'A32F7D7D16A990A597FE8D59B7B49ED3F514E325F6A0246BCBCC6127AD4321CC' }
-    $fbUrl  = "https://github.com/rishii-hub/crest/releases/download/v1.8.2/$assetName"
-
-    $info = Get-GitHubReleaseAsset -Repo 'rishii-hub/crest' -AssetName $assetName -FallbackTag 'v1.8.2' -FallbackUrl $fbUrl -FallbackSize $fbSize -FallbackSha256 $fbSha
+    $assetName = 'Crest-win-x64-small.exe'
+    $info = Get-GitHubReleaseAsset -Repo 'rishii-hub/crest' -AssetName $assetName -FallbackTag 'v1.8.2' `
+        -FallbackUrl "https://github.com/rishii-hub/crest/releases/download/v1.8.2/$assetName" `
+        -FallbackSize 29524584 -FallbackSha256 'BE61DC331D0E7C5E73884D4DDD5D4B0CB6C8896F288DEBCE50D76DB01A522026'
     Write-Host "  Release: $($info.Tag) ($([math]::Round($info.Size / 1MB, 2)) MB)"
     Write-Host "  Destino: $CrestExe"
+    $wasFull = Test-Path $CrestUninst
     Invoke-Safe "Baixar $($info.Url) para $CrestExe" {
-        Download-VerifiedFile -Url $info.Url -Dest $CrestExe -ExpectedSize $info.Size -ExpectedSha256 $info.Sha256
+        $download = Join-Path $env:TEMP $assetName
+        Download-VerifiedFile -Url $info.Url -Dest $download -ExpectedSize $info.Size -ExpectedSha256 $info.Sha256
+        Get-Process -Name 'Crest' -ErrorAction SilentlyContinue | Stop-Process -Force
+        if ($wasFull) {
+            Start-Process -FilePath $CrestUninst -ArgumentList '/quiet' -PassThru | Wait-Process
+            Start-Sleep -Seconds 4   # a pasta e apagada por um processo auxiliar
+        }
+        New-Item -ItemType Directory -Force -Path $CrestDir | Out-Null
+        Move-Item $download $CrestExe -Force
         Write-Host "  Crest instalado em $CrestExe" -ForegroundColor Green
         Write-Host "  Aviso: Crest nao tem assinatura digital; o SmartScreen pode pedir confirmacao na 1a execucao." -ForegroundColor DarkYellow
     }
+    if ($wasFull) { Switch-CrestSettings 'completo' 'leve' }
+    # so depois de o novo estar no lugar
+    Disable-OtherNotch 'V-Notch', 'Islet'
 
     if ($CrestStartup) {
         Invoke-Safe "Criar atalho de inicializacao em $CrestLnk" {
@@ -304,38 +328,80 @@ if ($Crest -or $CrestSmall) {
     }
 }
 
-# 1B. Islet (perfil mais pesado / mais recursos)
-if ($Islet) {
-    Write-Step "Islet (Electron 45 - mixer por app, OBS, notificacoes com acoes)"
-    Write-Host "  Avisos de auditoria (ver analysis/Islet.md):" -ForegroundColor DarkYellow
-    Write-Host "   - Instalador nao assinado (SmartScreen/Smart App Control pode avisar)."
-    Write-Host "   - Instala em Program Files (pede UAC/Admin)."
-    Write-Host "   - Cria regra de firewall 'Islet Phone drop' (rede privada)."
-    Write-Host "   - Envia 3 eventos minimos PostHog (start/update/quit)."
-
-    $runningCrest = Get-Process -Name 'Crest' -ErrorAction SilentlyContinue
-    if ($runningCrest) {
-        Invoke-Safe "Fechar Crest em execucao (evitar 2 notches)" {
-            $runningCrest | Stop-Process -Force
-            Write-Host "  Crest encerrado para evitar conflito com o Islet." -ForegroundColor DarkYellow
-        }
+# Ajustes mais contidos para a primeira execucao do V-Notch (um arquivo existente nao e alterado)
+function Set-VNotchDefaults {
+    $file = Join-Path $env:LOCALAPPDATA 'V-Notch\NativePreview\settings.json'
+    if (Test-Path $file) {
+        Write-Host "  Ajustes do V-Notch ja existem: mantidos como estao." -ForegroundColor DarkYellow
+        return
     }
+    Invoke-Safe "Gravar $file (Canvas, notificacoes, historico de copias e log desligados)" {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file) | Out-Null
+        $json = [ordered]@{
+            SettingsVersion = 15
+            EnableSpotifyCanvas = $false; AllowOnlineCanvas = $false; SpotifyCanvasConsentVersion = 0
+            ShowSystemNotifications = $false
+            ClipboardCaptureText = $false; ClipboardCaptureImages = $false; ClipboardCaptureFiles = $false
+            EnableDiagnosticLogging = $false
+        } | ConvertTo-Json
+        [IO.File]::WriteAllText($file, $json)   # sem BOM
+    }
+}
 
-    $info = Get-GitHubReleaseAsset -Repo 'goprocker/Islet' -AssetName 'Islet-Setup-2.6.21.exe' -FallbackTag 'v2.6.21' `
-        -FallbackUrl 'https://github.com/goprocker/Islet/releases/download/v2.6.21/Islet-Setup-2.6.21.exe' `
-        -FallbackSize 118890156 `
-        -FallbackSha256 '7188E158EBDAA53A5F19B4F0C046365F5610D5C0C3E04685246E59B80DAB3E7A'
+# 1B. V-Notch (medio): instalador com janela propria, versao analisada e hash conferido
+if ($VNotch) {
+    Write-Step 'V-Notch (letras, mixer por app, arquivos, busca)'
+    Write-Host "  Avisos (ver analysis/V-Notch.md):" -ForegroundColor DarkYellow
+    Write-Host "   - Instalador nao assinado (o SmartScreen pode avisar)."
+    Write-Host "   - Usa um gancho global de teclado (busca em Alt+Space)."
+    Write-Host "   - Verifica atualizacoes no GitHub; recursos como letras usam a internet."
+    Set-VNotchDefaults
+    $url = 'https://github.com/w0otdev/V-Notch/releases/download/v2.7.1/V-Notch-Setup.exe'
+    $setup = Join-Path $env:TEMP 'V-Notch-Setup.exe'
+    Invoke-Safe "Baixar $url e abrir o instalador do V-Notch" {
+        Download-VerifiedFile -Url $url -Dest $setup -ExpectedSize 35615966 -ExpectedSha256 '82C63C68DC961CFCF0DFB75669CC1070765E6E72019289E5F9475027977BE491'
+        Write-Host "  Abrindo o instalador do V-Notch (conclua na tela)..." -ForegroundColor Cyan
+        # WaitForExit espera so o instalador; -Wait esperaria tambem o notch que ele abre
+        $process = Start-Process -FilePath $setup -PassThru
+        $process.WaitForExit()
+        Remove-Item $setup -Force -ErrorAction SilentlyContinue
+    }
+    if ($DryRun -or (Test-Path $VNotchExe)) {
+        Disable-OtherNotch 'Crest', 'Islet'
+    } else {
+        $notchMissing = $true
+        Write-Warning 'O V-Notch nao foi instalado (instalador cancelado?). O notch anterior foi mantido.'
+    }
+}
 
-    $setupFile = Join-Path $env:TEMP 'Islet-Setup.exe'
-    Write-Host "  Release: $($info.Tag) ($([math]::Round($info.Size / 1MB, 2)) MB)"
-    Invoke-Safe "Baixar $($info.Url) e executar instalador oficial NSIS" {
-        Download-VerifiedFile -Url $info.Url -Dest $setupFile -ExpectedSize $info.Size -ExpectedSha256 $info.Sha256
-        Write-Host "  Abrindo instalador oficial do Islet (conclua o assistente na tela)..." -ForegroundColor Cyan
-        Start-Process -FilePath $setupFile -Wait
-        Remove-Item $setupFile -Force -ErrorAction SilentlyContinue
-        if (Test-Path $IsletExe) {
-            Write-Host "  Islet instalado em $IsletExe" -ForegroundColor Green
+# 1C. Crest do Namanjeet13 (completo): instalador com janela propria
+if ($Crest) {
+    Write-Step 'Crest do Namanjeet13 (controles do Discord e widgets no notch)'
+    Write-Host "  Avisos (ver analysis/Crest-Namanjeet13.md):" -ForegroundColor DarkYellow
+    Write-Host "   - Instalador nao assinado (o SmartScreen pode avisar)."
+    Write-Host "   - Atualiza sozinho; busca capas de musica no iTunes (desligavel nos ajustes)."
+    $wasSmall = (Test-Path $CrestExe) -and -not (Test-Path $CrestUninst)
+    $wasRunning = [bool](Get-Process -Name 'Crest' -ErrorAction SilentlyContinue)
+    $url = 'https://github.com/Namanjeet13/Crest/releases/download/v1.0.4/CrestSetup-1.0.4.exe'
+    $setup = Join-Path $env:TEMP 'CrestSetup-1.0.4.exe'
+    Invoke-Safe "Baixar $url e abrir o instalador do Crest" {
+        Download-VerifiedFile -Url $url -Dest $setup -ExpectedSize 82491904 -ExpectedSha256 '3CAE270E4AC12F66C94B532EDA014279FBBF4D8BCB3FC0E7BE8C9F6E2C18607E'
+        Get-Process -Name 'Crest' -ErrorAction SilentlyContinue | Stop-Process -Force
+        Write-Host "  Abrindo o instalador do Crest (conclua na tela)..." -ForegroundColor Cyan
+        $process = Start-Process -FilePath $setup -PassThru
+        $process.WaitForExit()
+        Remove-Item $setup -Force -ErrorAction SilentlyContinue
+    }
+    if ($DryRun -or (Test-Path $CrestUninst)) {
+        Disable-OtherNotch 'V-Notch', 'Islet'
+        if ($wasSmall) {
+            Switch-CrestSettings 'leve' 'completo'
+            if (Test-Path $CrestLnk) { Invoke-Safe "Remover $CrestLnk" { Remove-Item $CrestLnk -Force } }
         }
+    } else {
+        $notchMissing = $true
+        Write-Warning 'O Crest completo nao foi instalado (instalador cancelado?). O notch anterior foi mantido.'
+        if ($wasRunning -and (Test-Path $CrestExe)) { Start-Process -FilePath $CrestExe }
     }
 }
 
@@ -400,10 +466,10 @@ if ($TranslucentTB) {
 }
 
 # 5. Abrir os apps automaticamente ao finalizar (a menos que -NoLaunch seja passado)
-if (-not $NoLaunch -and ($Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $TranslucentTB)) {
+if (-not $NoLaunch -and ($CrestSmall -or $Crest -or $VNotch -or $Rainmeter -or $TranslucentTB)) {
     Write-Step "Iniciando apps instalados"
 
-    if (($Crest -or $CrestSmall) -and (Test-Path $CrestExe)) {
+    if (($CrestSmall -or ($Crest -and -not $notchMissing)) -and (Test-Path $CrestExe)) {
         if (-not (Get-Process -Name 'Crest' -ErrorAction SilentlyContinue)) {
             Invoke-Safe "Abrir Crest ($CrestExe)" {
                 Start-Process -FilePath $CrestExe -WorkingDirectory $CrestDir
@@ -414,14 +480,14 @@ if (-not $NoLaunch -and ($Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $T
         }
     }
 
-    if ($Islet -and (Test-Path $IsletExe)) {
-        if (-not (Get-Process -Name 'Islet' -ErrorAction SilentlyContinue)) {
-            Invoke-Safe "Abrir Islet ($IsletExe)" {
-                Start-Process -FilePath $IsletExe
-                Write-Host "  Islet iniciado." -ForegroundColor Green
+    if ($VNotch -and (Test-Path $VNotchExe)) {
+        if (-not (Get-Process -Name 'V-Notch' -ErrorAction SilentlyContinue)) {
+            Invoke-Safe "Abrir V-Notch ($VNotchExe)" {
+                Start-Process -FilePath $VNotchExe
+                Write-Host "  V-Notch iniciado." -ForegroundColor Green
             }
         } else {
-            Write-Host "  Islet ja esta rodando." -ForegroundColor Green
+            Write-Host "  V-Notch ja esta rodando." -ForegroundColor Green
         }
     }
 
@@ -464,7 +530,8 @@ if ($Lively) {
 # 6. Tema (wallpaper + widgets). Vem depois de abrir o Rainmeter.
 if ($Theme -and -not $NoTheme) {
     if (-not $DryRun -and -not $NoLaunch -and (Test-Path $RmExe)) { Start-Sleep -Seconds 3 }
-    & (Join-Path $PSScriptRoot 'theme.ps1') -Name $ThemeName -City $City -CityData $CityData -Wallpaper $Wallpaper -DryRun:$DryRun
+    & (Join-Path $PSScriptRoot 'theme.ps1') -Name $ThemeName -City $City -CityData $CityData -Wallpaper $Wallpaper -NoDock:$NoDock -DryRun:$DryRun
 }
 
+if ($notchMissing) { Write-Warning "Terminou sem o notch: rode de novo e conclua o instalador do notch." }
 Write-Host "`nConcluido! Use .\integrated\scripts\status.ps1 para conferir o estado." -ForegroundColor Cyan

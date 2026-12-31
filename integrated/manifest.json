@@ -1,7 +1,7 @@
 {
   "name": "win-setup-leve",
-  "version": "1.1.0",
-  "description": "Perfis de customizacao do Windows 11 (estilo Setupy) com auditoria estatica, EveryThing-UI enxuto e instaladores PowerShell (leve, medio e islet).",
+  "version": "1.2.0",
+  "description": "Perfis de customizacao do Windows 11 (estilo Setupy) com auditoria estatica, EveryThing-UI enxuto e instaladores PowerShell (leve, medio e completo).",
   "target": {
     "os": "Windows 11",
     "testedBuild": "26300.10251 (26H2, x64)"
@@ -10,23 +10,38 @@
     "leve": {
       "label": "Leve",
       "notch": "crest-small",
-      "components": ["crest-small", "rainmeter", "everything-ui-slim", "translucenttb"],
+      "components": [
+        "crest-small",
+        "rainmeter",
+        "everything-ui-slim",
+        "translucenttb"
+      ],
       "autoLaunch": true,
       "notes": "Crest-win-x64-small.exe (28,16 MB). Requer .NET 8 Desktop Runtime."
     },
     "medio": {
       "label": "Medio",
-      "notch": "crest-full",
-      "components": ["crest-full", "rainmeter", "everything-ui-slim", "translucenttb"],
+      "notch": "v-notch",
+      "components": [
+        "v-notch",
+        "rainmeter",
+        "everything-ui-slim",
+        "translucenttb"
+      ],
       "autoLaunch": true,
-      "notes": "Crest-win-x64.exe standalone (70,55 MB), sem precisar instalar .NET."
+      "notes": "V-Notch-Setup.exe 2.7.1 (35,6 MB). Letras, mixer por app, arquivos, busca."
     },
-    "islet": {
-      "label": "Islet (pesado / mais recursos)",
-      "notch": "islet",
-      "components": ["islet", "rainmeter", "everything-ui-slim", "translucenttb"],
+    "completo": {
+      "label": "Completo",
+      "notch": "crest-namanjeet",
+      "components": [
+        "crest-namanjeet",
+        "rainmeter",
+        "everything-ui-slim",
+        "translucenttb"
+      ],
       "autoLaunch": true,
-      "notes": "Islet-Setup-2.6.21.exe (113,38 MB, Electron 45). Inclui mixer por app, controles OBS, notificacoes com acoes e telemetria minima PostHog."
+      "notes": "CrestSetup-1.0.4.exe (82,5 MB), sem precisar de .NET. Controles do Discord e widgets no notch."
     }
   },
   "components": [
@@ -48,38 +63,30 @@
       "installPath": "%LOCALAPPDATA%\\Programs\\Crest\\Crest.exe"
     },
     {
-      "id": "crest-full",
-      "name": "Crest (full / standalone)",
-      "repo": "https://github.com/rishii-hub/crest",
-      "commitAnalyzed": "da1d1d8",
-      "version": "1.8.2",
-      "stars": 50,
-      "license": "MIT",
-      "releaseUrl": "https://github.com/rishii-hub/crest/releases/latest",
-      "asset": "Crest-win-x64.exe",
-      "assetSizeMb": 70.55,
-      "assetSizeBytes": 73975519,
-      "sha256": "A32F7D7D16A990A597FE8D59B7B49ED3F514E325F6A0246BCBCC6127AD4321CC",
+      "id": "v-notch",
+      "name": "V-Notch",
+      "repo": "https://github.com/w0otdev/V-Notch",
+      "commitAnalyzed": "0e06018b",
+      "version": "2.7.1",
+      "license": "Apache-2.0",
+      "asset": "V-Notch-Setup.exe",
+      "assetSizeBytes": 35615966,
+      "sha256": "82C63C68DC961CFCF0DFB75669CC1070765E6E72019289E5F9475027977BE491",
       "signed": false,
-      "installPath": "%LOCALAPPDATA%\\Programs\\Crest\\Crest.exe",
-      "notes": "Self-contained WPF/.NET 8. SmartScreen pode avisar por nao ter assinatura digital."
+      "installPath": "%LOCALAPPDATA%\\Programs\\V-Notch\\V-Notch.exe"
     },
     {
-      "id": "islet",
-      "name": "Islet (Electron / completo)",
-      "repo": "https://github.com/goprocker/Islet",
-      "commitAnalyzed": "96de0d9",
-      "version": "2.6.21",
-      "stars": 20,
+      "id": "crest-namanjeet",
+      "name": "Crest (Namanjeet13)",
+      "repo": "https://github.com/Namanjeet13/Crest",
+      "commitAnalyzed": "6faccd2",
+      "version": "1.0.4",
       "license": "MIT",
-      "releaseUrl": "https://github.com/goprocker/Islet/releases/latest",
-      "asset": "Islet-Setup-2.6.21.exe",
-      "assetSizeMb": 113.38,
-      "assetSizeBytes": 118890156,
-      "sha256": "7188E158EBDAA53A5F19B4F0C046365F5610D5C0C3E04685246E59B80DAB3E7A",
+      "asset": "CrestSetup-1.0.4.exe",
+      "assetSizeBytes": 82491904,
+      "sha256": "3CAE270E4AC12F66C94B532EDA014279FBBF4D8BCB3FC0E7BE8C9F6E2C18607E",
       "signed": false,
-      "installPath": "C:\\Program Files\\Islet\\Islet.exe",
-      "notes": "Per-machine (pede UAC/admin), adiciona regra de firewall 'Islet Phone drop' (rede privada) e envia 3 eventos minimos PostHog (start/update/quit)."
+      "installPath": "%LOCALAPPDATA%\\Programs\\Crest\\Crest.exe"
     },
     {
       "id": "rainmeter",
@@ -122,14 +129,38 @@
         "Utilities/RecycleBin"
       ],
       "excluded": [
-        { "module": "Pet", "reason": "289 MB de quadros PNG (muito pesado)" },
-        { "module": "Wallpaper", "reason": "27,5 MB (4.png tem 21,4 MB)" },
-        { "module": "Player + @Resources/Plugins/MediaPlayer.dll", "reason": "Redundante com Crest/Islet e DLL nao assinada" },
-        { "module": "Weather", "reason": "Usa PowerShell -EncodedCommand + HTTP ip-api.com" },
-        { "module": "Taskbar", "reason": "Conflita com TranslucentTB e usa RunSilent.vbs com ExecutionPolicy Bypass" },
-        { "module": "Utilities/Airplane e Utilities/Bluetooth", "reason": "Polling via powershell.exe a cada 5s" },
-        { "module": "System Status", "reason": "Dispara 2x powershell.exe a cada 60s" },
-        { "module": "Settings", "reason": "Links para modulos excluidos; ajuste via @Resources/Variables.inc" }
+        {
+          "module": "Pet",
+          "reason": "289 MB de quadros PNG (muito pesado)"
+        },
+        {
+          "module": "Wallpaper",
+          "reason": "27,5 MB (4.png tem 21,4 MB)"
+        },
+        {
+          "module": "Player + @Resources/Plugins/MediaPlayer.dll",
+          "reason": "Redundante com Crest/Islet e DLL nao assinada"
+        },
+        {
+          "module": "Weather",
+          "reason": "Usa PowerShell -EncodedCommand + HTTP ip-api.com"
+        },
+        {
+          "module": "Taskbar",
+          "reason": "Conflita com TranslucentTB e usa RunSilent.vbs com ExecutionPolicy Bypass"
+        },
+        {
+          "module": "Utilities/Airplane e Utilities/Bluetooth",
+          "reason": "Polling via powershell.exe a cada 5s"
+        },
+        {
+          "module": "System Status",
+          "reason": "Dispara 2x powershell.exe a cada 60s"
+        },
+        {
+          "module": "Settings",
+          "reason": "Links para modulos excluidos; ajuste via @Resources/Variables.inc"
+        }
       ]
     },
     {

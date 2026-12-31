@@ -5,7 +5,7 @@ $DocsDir = [Environment]::GetFolderPath('MyDocuments')
 if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
 $SkinsDst = Join-Path $DocsDir 'Rainmeter\Skins\EveryThing-UI'
 $CrestExe = Join-Path $env:LOCALAPPDATA 'Programs\Crest\Crest.exe'
-$IsletExe = 'C:\Program Files\Islet\Islet.exe'
+$VNotchExe = Join-Path $env:LOCALAPPDATA 'Programs\V-Notch\V-Notch.exe'
 $StartupDir = [Environment]::GetFolderPath('Startup')
 if (-not $StartupDir) { $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup' }
 $CrestLnk = Join-Path $StartupDir 'Crest.lnk'
@@ -26,7 +26,7 @@ Write-Host ".NET 8 Desktop Runtime: $(if ($hasDotNet8) { 'Instalado' } else { 'N
 
 $crestDetail = if (Test-Path $CrestExe) {
     $mb = [math]::Round((Get-Item $CrestExe).Length / 1MB, 1)
-    $kind = if ($mb -gt 45) { 'full standalone' } else { 'small (.NET 8)' }
+    $kind = if (Test-Path (Join-Path (Split-Path -Parent $CrestExe) 'Uninstall.exe')) { 'completo, Namanjeet13' } else { 'leve, small' }
     $st = try { if (Test-Path $CrestLnk) { 'startup ativo' } else { 'startup manual' } } catch { 'startup ?' }
     "$mb MB ($kind, $st)"
 } else {
@@ -50,10 +50,10 @@ $rows = @(
         Detalhe    = $crestDetail
     },
     [PSCustomObject]@{
-        Componente = 'Islet'
-        Instalado  = Test-Path $IsletExe
-        Rodando    = [bool](Get-Process -Name 'Islet' -ErrorAction SilentlyContinue)
-        Detalhe    = if (Test-Path $IsletExe) { $IsletExe } else { 'Nao instalado' }
+        Componente = 'V-Notch'
+        Instalado  = Test-Path $VNotchExe
+        Rodando    = [bool](Get-Process -Name 'V-Notch' -ErrorAction SilentlyContinue)
+        Detalhe    = if (Test-Path $VNotchExe) { $VNotchExe } else { 'Nao instalado' }
     },
     [PSCustomObject]@{
         Componente = 'Rainmeter'

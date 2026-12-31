@@ -18,6 +18,8 @@ if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
 $SkinsDst = Join-Path $DocsDir 'Rainmeter\Skins\EveryThing-UI'
 $CrestDir = Join-Path $env:LOCALAPPDATA 'Programs\Crest'
 $CrestData = Join-Path $env:APPDATA 'Crest'
+$CrestUninst = Join-Path $CrestDir 'Uninstall.exe'
+$VNotchUninst = Join-Path $env:LOCALAPPDATA 'Programs\V-Notch\uninstall.exe'
 $IsletUninst = 'C:\Program Files\Islet\Uninstall Islet.exe'
 $StartupDir = [Environment]::GetFolderPath('Startup')
 if (-not $StartupDir) { $StartupDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup' }
@@ -36,7 +38,7 @@ Write-Host "`n=== Desinstalando Setup Windows ===" -ForegroundColor Cyan
 # Antes de fechar o Rainmeter: tira os widgets do tema e restaura o wallpaper
 & (Join-Path $PSScriptRoot 'theme.ps1') -Revert -DryRun:$DryRun
 
-$toStop = @('Crest', 'Islet', 'TranslucentTB', 'Rainmeter')
+$toStop = @('Crest', 'V-Notch', 'Islet', 'TranslucentTB', 'Rainmeter')
 foreach ($procName in $toStop) {
     $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
     if ($procs) {
@@ -79,6 +81,14 @@ try {
     }
 } catch { }
 
+# o Crest do perfil completo tem desinstalador proprio (tira inicializacao e registro)
+if (Test-Path $CrestUninst) {
+    Invoke-Safe "Executar o desinstalador do Crest" {
+        Start-Process -FilePath $CrestUninst -ArgumentList '/quiet' -PassThru | Wait-Process
+        Start-Sleep -Seconds 4
+    }
+}
+
 if (Test-Path $CrestDir) {
     Invoke-Safe "Remover pasta $CrestDir" {
         Remove-DirWithRetry -Path $CrestDir -Label "Crest ($CrestDir)"
@@ -92,6 +102,14 @@ if ($RemoveCrestData -and (Test-Path $CrestData)) {
     }
 } elseif (Test-Path $CrestData) {
     Write-Host "  Dados mantidos em $CrestData (use -RemoveCrestData para apagar)." -ForegroundColor DarkYellow
+}
+
+if (Test-Path $VNotchUninst) {
+    if ($UninstallApps) {
+        Invoke-Safe "Executar o desinstalador do V-Notch" { Start-Process -FilePath $VNotchUninst -ArgumentList '/S' -Wait }
+    } else {
+        Write-Host "  V-Notch encontrado (use -UninstallApps ou Configuracoes > Aplicativos para remover)." -ForegroundColor DarkYellow
+    }
 }
 
 if (Test-Path $IsletUninst) {
@@ -138,13 +156,15 @@ if ($UninstallApps) {
         Write-Host "  Para remover o Rainmeter, use Configuracoes > Aplicativos." -ForegroundColor DarkYellow
     }
 } else {
-    Write-Host "`n  Rainmeter, TranslucentTB e Islet continuam instalados." -ForegroundColor DarkYellow
+    Write-Host "`n  Rainmeter, TranslucentTB e V-Notch continuam instalados." -ForegroundColor DarkYellow
     Write-Host "  Para remover apps e arquivos, rode com -Full." -ForegroundColor DarkYellow
 }
 
 if ($Full) {
     Remove-Folder (Join-Path $env:APPDATA 'Rainmeter')
     Remove-Folder (Join-Path $env:APPDATA 'Islet')
+    Remove-Folder (Join-Path $env:APPDATA 'V-Notch')
+    Remove-Folder (Join-Path $env:LOCALAPPDATA 'V-Notch')
     Remove-Folder (Join-Path $env:APPDATA 'win-setup-leve')
     # Da pasta de skins so sai o que veio deste setup; skins de outras origens ficam
     $skinRoot = Join-Path $DocsDir 'Rainmeter\Skins'
@@ -160,7 +180,7 @@ Write-Host "`nPronto!" -ForegroundColor Cyan
 
 # Residuos: entradas de inicializacao que apontam para programas que ja nao existem
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-foreach ($name in 'Crest', 'electron.app.Islet') {
+foreach ($name in 'Crest', 'V-Notch', 'electron.app.Islet') {
     $command = (Get-ItemProperty $runKey -Name $name -ErrorAction SilentlyContinue).$name
     if ($command -and $command -match '^"([^"]+)"' -and -not (Test-Path -LiteralPath $Matches[1])) {
         Invoke-Safe "Remover inicializacao orfa: $name" { Remove-ItemProperty $runKey -Name $name }

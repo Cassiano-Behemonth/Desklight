@@ -1,36 +1,48 @@
 # win-setup-leve
 
-Organização, auditoria de segurança e instaladores PowerShell para customização do Windows 11, com **3 perfis** (`leve`, `medio` e `islet`) que **já abrem os apps automaticamente ao terminar a instalação**.
+Organização, auditoria de segurança e instaladores PowerShell para customização do Windows 11, com **3 perfis** (`leve`, `medio` e `completo`) que **já abrem os apps automaticamente ao terminar a instalação**.
+
+<p align="center"><img src="docs/images/tema-neon.png" alt="Tema Neon City com widgets e dock" width="100%"></p>
+
+| Japão Feudal | Janela do setup |
+| --- | --- |
+| <img src="docs/images/tema-feudal.png" alt="Tema Japão Feudal"> | <img src="docs/images/setup-ThemePanel.png" alt="Escolha do visual"> |
+
+| O que instalar | Escolha do notch |
+| --- | --- |
+| <img src="docs/images/setup-StepMode.png" alt="Primeira etapa"> | <img src="docs/images/setup-ProfilePanel.png" alt="Perfis Leve, Médio e Completo"> |
+
+<sub>Imagens geradas pela prévia do setup, com clima, sistema e tarefas de exemplo.</sub>
 
 ## Os 3 perfis disponíveis
 
 | Perfil | Notch | Peso do notch | Extras / Requisitos | Abre ao finalizar? |
 | --- | --- | --- | --- | --- |
 | **`leve`** | **Crest small** (`v1.8.2`) | **28,16 MB** | Nativo WPF/.NET 8 — requer **.NET 8 Desktop Runtime** (instalado via `winget` se faltar). Zero telemetria. | ✅ Sim |
-| **`medio`** | **Crest full** (`v1.8.2`) | **70,55 MB** | Self-contained (não precisa de .NET). Mesmos recursos do small. Zero telemetria. | ✅ Sim |
-| **`islet`** | **Islet** (`v2.6.21`) | **113,38 MB** | Electron 45 — **mixer por app, controles OBS, notificações com ações**. Pede UAC/Admin, cria regra de firewall privada e envia 3 eventos mínimos PostHog. | ✅ Sim |
+| **`medio`** | **V-Notch** (`v2.7.1`) | **35,6 MB** | Rust nativo: letras, mixer por app, arquivos, histórico de cópias e busca. Usa gancho global de teclado. | ✅ Sim |
+| **`completo`** | **Crest do Namanjeet13** (`v1.0.4`) | **82,5 MB** | Sem .NET. Controles do Discord e widgets no notch. Atualiza sozinho e busca capas no iTunes. | ✅ Sim |
 
-Todos os 3 perfis incluem:
+Os 3 perfis incluem:
 - **Rainmeter** (`v5.0.3`, GPLv2, instalador oficial assinado)
 - **EveryThing-UI (Slim)** (MIT, reduzido de **317,76 MB** → **400,4 KB**, sem DLLs externas, sem `-EncodedCommand`, sem polling PowerShell)
 - **TranslucentTB** (`2026.4`, GPLv3, barra transparente)
 
-> O instalador garante que **Crest** e **Islet** nunca rodam ao mesmo tempo (evita dois notches empilhados). Use `-NoLaunch` se quiser instalar sem abrir os apps automaticamente.
+> O instalador garante que **Crest** e **V-Notch** nunca rodam ao mesmo tempo (evita dois notches empilhados). Use `-NoLaunch` se quiser instalar sem abrir os apps automaticamente.
 
 ## Janela do setup
 
-Dê dois cliques em [`Setup.cmd`](Setup.cmd): prévia do tema, escolha do perfil, instalação, status e desinstalação, tudo dentro da própria janela (modo escuro ou claro). A opção **Apenas simular** mostra o que seria feito sem alterar o PC.
+Dê dois cliques em [`Setup.cmd`](Setup.cmd). A janela guia em etapas, uma decisão por tela (o que instalar, visual, cidade, notch e revisão), pulando as que não se aplicam. Status e desinstalação ficam no rodapé (modo escuro ou claro). A opção **Apenas simular** mostra o que seria feito sem alterar o PC.
 
 ## Como usar
 
 ```powershell
-# Menu interativo (escolhe leve, medio ou islet)
+# Menu interativo (escolhe leve, medio ou completo)
 & "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1"
 
 # Ou direto por perfil
 & "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile leve
 & "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile medio
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile islet
+& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile completo
 
 # Simular sem alterar o PC
 & "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile leve -DryRun
@@ -46,6 +58,8 @@ Dê dois cliques em [`Setup.cmd`](Setup.cmd): prévia do tema, escolha do perfil
 | --- | --- |
 | `neon` | Cidade cyber com chuva e carros voadores |
 | `feudal` | Japão feudal com pétalas, lanternas e pássaros |
+
+O tema também cria um **dock** próprio (WPF, `winbar.ps1`), com apps fixos, os apps abertos em tempo real, controles de voz do Discord durante chamadas (funcionam com o Discord em português ou inglês), controles de música, rede, volume, bateria e relógio. As cores dele saem do wallpaper em uso (inclusive um seu) a barra de tarefas fica invisível, inclusive ao apertar a tecla Windows (o `winbar.ps1` inicia com o Windows), e o dock fica sempre visível; `-NoDock` (ou o interruptor na janela) mantém a barra.
 
 Cada tema aplica: wallpaper (video no Lively Wallpaper, se instalado; senao imagem), widgets no Rainmeter (relógio com clima, sistema com GPU, tarefas marcáveis e botões de energia) e a barra do Windows original pintada com a cor do tema via TranslucentTB. Arte própria, sem assets de terceiros. O clima só funciona se você informar a cidade; ela é enviada ao Open-Meteo por HTTPS.
 
@@ -68,7 +82,9 @@ Cada tema aplica: wallpaper (video no Lively Wallpaper, se instalado; senao imag
 - [`analysis/`](analysis/) — auditoria estática de segurança, privacidade, binários e conflitos:
   - [`SUMMARY.md`](analysis/SUMMARY.md)
   - [`crest.md`](analysis/crest.md)
-  - [`Islet.md`](analysis/Islet.md)
+  - [`Crest-Namanjeet13.md`](analysis/Crest-Namanjeet13.md) (perfil Completo)
+  - [`V-Notch.md`](analysis/V-Notch.md)
+  - [`Islet.md`](analysis/Islet.md) (perfil antigo, substituído)
   - [`EveryThing-UI.md`](analysis/EveryThing-UI.md)
   - [`TranslucentTB.md`](analysis/TranslucentTB.md)
   - [`rainmeter.md`](analysis/rainmeter.md)
@@ -78,6 +94,6 @@ Cada tema aplica: wallpaper (video no Lively Wallpaper, se instalado; senao imag
 ## Segurança
 
 - Nenhum binário de terceiros (`.exe`/`.dll`) é versionado neste repositório.
-- Os downloads de `Crest` (`small` e `full`) e `Islet` são validados por **tamanho exato e SHA-256**, com fallback direto caso a API pública do GitHub esteja em rate limit (`403`).
+- Os downloads dos notches são validados por **tamanho exato e SHA-256**. O V-Notch e o Crest do Completo ficam fixos na versão analisada; o Crest small segue a última release, com fallback caso a API do GitHub esteja em rate limit (`403`).
 - Todos os scripts `.ps1` são **100% ASCII** para compatibilidade total com Windows PowerShell 5.1 e PowerShell 7+.
 - As skins em `integrated/skins/EveryThing-UI/` preservam a [licença MIT original](integrated/skins/EveryThing-UI/LICENSE) de Prince-1652. Cada projeto externo mantém sua própria licença (MIT, GPLv2, GPLv3).

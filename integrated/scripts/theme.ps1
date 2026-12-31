@@ -6,6 +6,7 @@ param(
     [string]$CityData,   # "lat|lon|rotulo" (escolha ja feita na janela)
     [string]$Wallpaper,   # arquivo proprio (video, gif ou imagem); vazio = modelo do tema
     [switch]$Revert,
+    [switch]$NoDock,
     [switch]$DryRun
 )
 
@@ -23,7 +24,9 @@ $SkinDst = Join-Path $SkinRoot 'WinTheme'
 $RmExe = 'C:\Program Files\Rainmeter\Rainmeter.exe'
 $DeskKey = 'HKCU:\Control Panel\Desktop'
 $TaskbarLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'win-setup-leve-barra.lnk'
-$TaskbarScript = Join-Path $DataDir 'taskbar-hide.ps1'
+$RainmeterLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'win-setup-leve-rainmeter.lnk'
+$TaskbarScript = Join-Path $DataDir 'winbar.ps1'
+$DockData = Join-Path $DataDir 'dock'
 $CityFile = Join-Path $DataDir 'city.txt'
 $TtbBackup = Join-Path $DataDir 'translucenttb.backup.json'
 
@@ -126,6 +129,16 @@ function Set-TaskbarAutoHide([bool]$On) {
     [void][Win32.Shell]::SHAppBarMessage(10, [ref]$d)   # ABM_SETSTATE
 }
 
+# Rainmeter instalado em silencio nao abre com o Windows: sem isto, a barra ficaria oculta e sem dock
+function Enable-RainmeterStartup {
+    $run = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Rainmeter' -ErrorAction SilentlyContinue
+    $others = foreach ($folder in 'Startup', 'CommonStartup') { Join-Path ([Environment]::GetFolderPath($folder)) 'Rainmeter.lnk' }
+    if ($run -or ($others | Where-Object { Test-Path $_ })) { return }
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($RainmeterLnk)
+    $shortcut.TargetPath = $RmExe
+    $shortcut.Save()
+}
+
 function Stop-TaskbarHider {
     if (Test-Path $TaskbarLnk) { Remove-Item $TaskbarLnk -Force }
     $handle = $null
@@ -134,6 +147,18 @@ function Stop-TaskbarHider {
         $handle.Dispose()
         Start-Sleep -Milliseconds 800
     }
+}
+
+# Dock proprio: tambem deixa a barra invisivel (a auto-ocultacao nao segura a tecla Windows)
+function Start-TaskbarHider {
+    Copy-Item (Join-Path $PSScriptRoot 'winbar.ps1') $TaskbarScript -Force
+    Copy-Item (Join-Path $PSScriptRoot 'dock.ps1') (Join-Path $DataDir 'dock.ps1') -Force
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($TaskbarLnk)
+    $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $shortcut.Arguments = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$TaskbarScript`""
+    $shortcut.WindowStyle = 7   # minimizado
+    $shortcut.Save()
+    Start-Process -FilePath $TaskbarLnk
 }
 
 # ---------- TranslucentTB (pinta a barra original do Windows) ----------
@@ -257,6 +282,8 @@ if ($Revert) {
     Stop-TaskbarHider
     Restore-TaskbarColor
     if ($backup) { Set-TaskbarAutoHide ([bool]$backup.TaskbarAutoHide) }
+    elseif (Test-Path $DockData) { Set-TaskbarAutoHide $false }
+    if (Test-Path $RainmeterLnk) { Remove-Item $RainmeterLnk -Force }
     Remove-Skins
     $lively = Get-Lively
     if ($lively) { Close-OurLively $lively }
@@ -282,14 +309,16 @@ if ($Revert) {
     } else {
         Write-Host "  Sem backup do tema: wallpaper mantido como esta." -ForegroundColor DarkYellow
     }
-    if (Test-Path $TaskbarScript) { Remove-Item $TaskbarScript -Force }
+    foreach ($item in $TaskbarScript, (Join-Path $DataDir 'dock.ps1'), (Join-Path $DataDir 'winbar.log'), $DockData) {
+        if (Test-Path $item) { Remove-Item $item -Recurse -Force }
+    }
     return
 }
 
 # ---------- Aplicar ----------
 Write-Host "`n--> Aplicando tema $Name" -ForegroundColor Yellow
 if ($DryRun) {
-    Write-Host "  [DryRun] Salvar estado atual, aplicar o wallpaper, ativar widgets e pintar a barra do Windows" -ForegroundColor DarkGray
+    Write-Host "  [DryRun] Salvar estado atual, aplicar o wallpaper, ativar widgets e o dock (esconde a barra) e pintar a barra do Windows" -ForegroundColor DarkGray
     return
 }
 
@@ -334,6 +363,10 @@ if ($animated -and $lively) {
 
 if (-not (Test-Path $RmExe)) {
     Write-Host "  Rainmeter nao instalado: widgets pulados (a barra do Windows foi mantida)." -ForegroundColor DarkYellow
+    # o Rainmeter pode ter sido removido por fora depois de o dock esconder a barra
+    Stop-TaskbarHider
+    Set-TaskbarAutoHide ([bool](Get-Content $BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json).TaskbarAutoHide)
+    if (Test-Path $RainmeterLnk) { Remove-Item $RainmeterLnk -Force }
     return
 }
 # Copia as skins preservando tarefas e cidade editadas no proprio widget
@@ -347,6 +380,16 @@ Remove-Skins
 New-Item -ItemType Directory -Force -Path $SkinRoot | Out-Null
 Copy-Item (Join-Path $ThemeSrc 'skins\WinTheme') $SkinDst -Recurse -Force
 Copy-Item (Join-Path $ThemeSrc "$Name\theme.inc") (Join-Path $res 'Theme.inc') -Force
+if ($Wallpaper) {
+    try {
+        . (Join-Path $PSScriptRoot 'dock.ps1')
+        $inc = Join-Path $res 'Theme.inc'
+        $colors = Get-WidgetColors $inc (Get-WallpaperPalette $Wallpaper)
+        Set-Content -LiteralPath $inc -Value (@('[Variables]') + @($colors.Keys | ForEach-Object { "$_=$($colors[$_])" })) -Encoding Unicode
+    } catch {
+        Write-Warning "Nao foi possivel tirar as cores do wallpaper: $($_.Exception.Message)"
+    }
+}
 foreach ($file in $saved.Keys) {
     $lines = $saved[$file]
     if ($file -eq 'Tasks.inc') {
@@ -370,14 +413,41 @@ foreach ($s in 'illustro\Clock', 'illustro\Disk', 'illustro\System', 'illustro\W
 }
 foreach ($w in 'Clock', 'System', 'Tasks', 'Power') { Send-Bang @('!ActivateConfig', "WinTheme\$w", "$w.ini") }
 Write-Host "  Widgets ativados." -ForegroundColor Green
+Enable-RainmeterStartup
+# Rainmeter recem-instalado abre skins de exemplo por cima do tema; a Welcome ativa indica isso
+$rmIni = Join-Path $env:APPDATA 'Rainmeter\Rainmeter.ini'
+if ((Test-Path $rmIni) -and ((Get-Content $rmIni -Raw) -match '\[illustro\\Welcome\]\s+Active=[1-9]')) {
+    foreach ($skin in 'Clock', 'Disk', 'System', 'Welcome') { & $RmExe '!DeactivateConfig' "illustro\$skin" }
+}
 
-# Versoes anteriores escondiam a barra: desfaz e devolve o ajuste original
+# Dock com as cores do wallpaper em uso (arquivo proprio ou modelo)
+Send-Bang @('!DeactivateConfig', 'WinTheme\Dock')
+$oldSkin = Join-Path $SkinDst 'Dock'
+if (Test-Path $oldSkin) { Remove-Item $oldSkin -Recurse -Force }
+$dock = $false
+if (-not $NoDock) {
+    try {
+        . (Join-Path $PSScriptRoot 'dock.ps1')
+        $colorsFrom = if ($source) { $source } else { $image }
+        try { $palette = Get-WallpaperPalette $colorsFrom } catch { $palette = Get-WallpaperPalette $image }
+        Write-DockData $DockData $palette
+        Send-Bang @('!RefreshApp')
+        Start-Sleep -Seconds 2
+        $dock = $true
+        Write-Host "  Dock ativado." -ForegroundColor Green
+    } catch {
+        Write-Warning "Nao foi possivel criar o dock: $($_.Exception.Message)"
+    }
+}
+
+# Com o dock, a barra fica oculta automaticamente; sem ele, volta o ajuste original
 Stop-TaskbarHider
 if (Test-Path $TaskbarScript) { Remove-Item $TaskbarScript -Force }
 $b = Get-Content $BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json
-Set-TaskbarAutoHide ([bool]$b.TaskbarAutoHide)
+Set-TaskbarAutoHide ($dock -or [bool]$b.TaskbarAutoHide)
+if ($dock) { Start-TaskbarHider }
 
-$line = Get-Content (Join-Path $ThemeSrc "$Name\theme.inc") | Where-Object { $_ -match '^TaskbarColor=([0-9A-Fa-f]{8})' } | Select-Object -First 1
+$line = Get-Content -LiteralPath (Join-Path $res 'Theme.inc') | Where-Object { $_ -match '^TaskbarColor=([0-9A-Fa-f]{8})' } | Select-Object -First 1
 if ($line) {
     Set-TaskbarColor ($line -split '=')[1].Trim()
 }
