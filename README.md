@@ -1,4 +1,4 @@
-# win-setup-leve
+# Desklight
 
 Organização, auditoria de segurança e instaladores PowerShell para customização do Windows 11, com **3 perfis** (`leve`, `medio` e `islet`) que **já abrem os apps automaticamente ao terminar a instalação**.
 
