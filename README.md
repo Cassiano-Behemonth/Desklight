@@ -19,21 +19,45 @@ Todos os 3 perfis incluem:
 
 ## Como usar
 
+Clone o repositório e entre na pasta:
+
 ```powershell
-# Menu interativo (escolhe leve, medio ou islet)
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1"
+git clone https://github.com/Cassiano-Behemonth/Desklight.git
+cd Desklight
+```
 
-# Ou direto por perfil
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile leve
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile medio
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile islet
+Se o Windows bloquear a execução de scripts, libere apenas para a janela atual do PowerShell:
 
-# Simular sem alterar o PC
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile leve -DryRun
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+```
 
-# Conferir status e desinstalar
-& "C:\Users\cassi\Desktop\win\integrated\scripts\status.ps1"
-& "C:\Users\cassi\Desktop\win\integrated\scripts\uninstall.ps1"
+Simule primeiro, sem alterar nada no PC:
+
+```powershell
+.\integrated\scripts\install.ps1 -Profile leve -DryRun
+```
+
+Depois instale:
+
+```powershell
+# Menu interativo
+.\integrated\scripts\install.ps1
+
+# Ou direto por perfil: leve, medio ou islet
+.\integrated\scripts\install.ps1 -Profile leve
+```
+
+Para conferir o status ou desinstalar:
+
+```powershell
+.\integrated\scripts\status.ps1
+
+# Básico: fecha os apps e remove o Crest, o atalho e as skins
+.\integrated\scripts\uninstall.ps1
+
+# Completo: remove também os dados do Crest, o Rainmeter, o TranslucentTB e o Islet
+.\integrated\scripts\uninstall.ps1 -RemoveCrestData -UninstallApps
 ```
 
 ## Estrutura do repositório
