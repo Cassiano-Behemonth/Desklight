@@ -31,8 +31,31 @@ foreach ($procName in @('Crest', 'Islet', 'TranslucentTB', 'Rainmeter')) {
     $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
     if ($procs) {
         Invoke-Safe "Fechar processo $procName" {
-            $procs | Stop-Process -Force
+            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+            $procs | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
             Write-Host "  Processo $procName encerrado." -ForegroundColor Green
+        }
+    }
+}
+
+if (-not $DryRun) {
+    Start-Sleep -Milliseconds 600
+}
+
+function Remove-DirWithRetry([string]$Path, [string]$Label) {
+    for ($i = 1; $i -le 6; $i++) {
+        try {
+            if (Test-Path $Path) {
+                Remove-Item $Path -Recurse -Force -ErrorAction Stop
+            }
+            Write-Host "  $Label removido." -ForegroundColor Green
+            return
+        } catch {
+            if ($i -eq 6) {
+                Write-Warning "Nao foi possivel remover $Path (arquivo em uso ou acesso negado): $($_.Exception.Message)"
+                return
+            }
+            Start-Sleep -Seconds 1
         }
     }
 }
@@ -48,8 +71,7 @@ try {
 
 if (Test-Path $CrestDir) {
     Invoke-Safe "Remover pasta $CrestDir" {
-        Remove-Item $CrestDir -Recurse -Force
-        Write-Host "  Crest removido de $CrestDir." -ForegroundColor Green
+        Remove-DirWithRetry -Path $CrestDir -Label "Crest ($CrestDir)"
     }
 }
 
@@ -75,8 +97,7 @@ if (Test-Path $IsletUninst) {
 try {
     if (Test-Path $SkinsDst) {
         Invoke-Safe "Remover skins em $SkinsDst" {
-            Remove-Item $SkinsDst -Recurse -Force
-            Write-Host "  Skins EveryThing-UI removidas." -ForegroundColor Green
+            Remove-DirWithRetry -Path $SkinsDst -Label "Skins EveryThing-UI"
         }
     }
 } catch { }
