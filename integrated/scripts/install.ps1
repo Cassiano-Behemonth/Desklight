@@ -32,6 +32,7 @@ if (-not $anyFlag) {
     Write-Host "  [2] MEDIO  - Crest full standalone (70 MB, sem .NET) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
     Write-Host "  [3] ISLET  - Islet (113 MB, Electron, mixer por app + OBS) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
     Write-Host "  [4] Apenas EveryThing-UI Slim (skins)"
+    Write-Host "  [5] Desinstalar (remover setup)"
     Write-Host "  [0] Cancelar"
     $choice = Read-Host "Opcao"
     switch ($choice) {
@@ -39,6 +40,20 @@ if (-not $anyFlag) {
         '2' { $Profile = 'medio' }
         '3' { $Profile = 'islet' }
         '4' { $Skins = $true }
+        '5' {
+            $uninst = Join-Path $PSScriptRoot 'uninstall.ps1'
+            Write-Host "`nModo de desinstalacao:" -ForegroundColor Yellow
+            Write-Host "  [1] Basico (fecha apps, remove Crest, atalho e skins)"
+            Write-Host "  [2] Completo (inclui dados do Crest, Rainmeter, TranslucentTB e Islet)"
+            Write-Host "  [0] Cancelar"
+            $uChoice = Read-Host "Opcao"
+            switch ($uChoice) {
+                '1' { & $uninst -DryRun:$DryRun }
+                '2' { & $uninst -RemoveCrestData -UninstallApps -DryRun:$DryRun }
+                default { Write-Host "Cancelado." }
+            }
+            exit 0
+        }
         default { Write-Host "Cancelado."; exit 0 }
     }
 }
