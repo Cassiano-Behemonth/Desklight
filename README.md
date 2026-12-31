@@ -1,4 +1,4 @@
-# win-setup-leve
+# Desklight
 
 Organização, auditoria de segurança e instaladores PowerShell para customização do Windows 11, com **3 perfis** (`leve`, `medio` e `completo`) que **já abrem os apps automaticamente ao terminar a instalação**.
 
@@ -35,21 +35,45 @@ Dê dois cliques em [`Setup.cmd`](Setup.cmd). A janela guia em etapas, uma decis
 
 ## Como usar
 
+Clone o repositório e entre na pasta:
+
 ```powershell
-# Menu interativo (escolhe leve, medio ou completo)
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1"
+git clone https://github.com/Cassiano-Behemonth/Desklight.git
+cd Desklight
+```
 
-# Ou direto por perfil
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile leve
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile medio
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile completo
+Se o Windows bloquear a execução de scripts, libere apenas para a janela atual do PowerShell:
 
-# Simular sem alterar o PC
-& "C:\Users\cassi\Desktop\win\integrated\scripts\install.ps1" -Profile leve -DryRun
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+```
 
-# Conferir status e desinstalar
-& "C:\Users\cassi\Desktop\win\integrated\scripts\status.ps1"
-& "C:\Users\cassi\Desktop\win\integrated\scripts\uninstall.ps1"
+Simule primeiro, sem alterar nada no PC:
+
+```powershell
+.\integrated\scripts\install.ps1 -Profile leve -DryRun
+```
+
+Depois instale:
+
+```powershell
+# Menu interativo
+.\integrated\scripts\install.ps1
+
+# Ou direto por perfil: leve, medio ou completo
+.\integrated\scripts\install.ps1 -Profile leve
+```
+
+Para conferir o status ou desinstalar:
+
+```powershell
+.\integrated\scripts\status.ps1
+
+# Básico: fecha os apps e remove o Crest, o atalho e as skins
+.\integrated\scripts\uninstall.ps1
+
+# Também remove os dados do Crest, o V-Notch, o Rainmeter e o TranslucentTB
+.\integrated\scripts\uninstall.ps1 -RemoveCrestData -UninstallApps
 ```
 
 ## Temas
@@ -59,7 +83,7 @@ Dê dois cliques em [`Setup.cmd`](Setup.cmd). A janela guia em etapas, uma decis
 | `neon` | Cidade cyber com chuva e carros voadores |
 | `feudal` | Japão feudal com pétalas, lanternas e pássaros |
 
-O tema também cria um **dock** próprio (WPF, `winbar.ps1`), com apps fixos, os apps abertos em tempo real, controles de voz do Discord durante chamadas (funcionam com o Discord em português ou inglês), controles de música, rede, volume, bateria e relógio. As cores dele saem do wallpaper em uso (inclusive um seu) a barra de tarefas fica invisível, inclusive ao apertar a tecla Windows (o `winbar.ps1` inicia com o Windows), e o dock fica sempre visível; `-NoDock` (ou o interruptor na janela) mantém a barra.
+O tema também cria um **dock** próprio (WPF, `winbar.ps1`), com apps fixos, os apps abertos em tempo real, controles de voz do Discord durante chamadas (funcionam com o Discord em português ou inglês), controles de música, rede, volume, bateria e relógio. As cores dele saem do wallpaper em uso (inclusive um seu). A barra de tarefas fica invisível, inclusive ao apertar a tecla Windows (o `winbar.ps1` inicia com o Windows), e o dock fica sempre visível; `-NoDock` (ou o interruptor na janela) mantém a barra.
 
 Cada tema aplica: wallpaper (video no Lively Wallpaper, se instalado; senao imagem), widgets no Rainmeter (relógio com clima, sistema com GPU, tarefas marcáveis e botões de energia) e a barra do Windows original pintada com a cor do tema via TranslucentTB. Arte própria, sem assets de terceiros. O clima só funciona se você informar a cidade; ela é enviada ao Open-Meteo por HTTPS.
 
