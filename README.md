@@ -1,6 +1,6 @@
 # win-setup-leve
 
-Organização, auditoria de segurança e empacotamento leve para customização do Windows 11 (estilo Setupy), montado inicialmente para um Dell G15 (Ryzen 5 5600H, RTX 3050 4 GB, 16 GB RAM).
+Organização, auditoria de segurança e empacotamento leve para customização do Windows 11.
 
 ## O que entra no perfil leve
 
