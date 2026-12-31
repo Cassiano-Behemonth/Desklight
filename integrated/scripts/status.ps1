@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param()
 
 $DocsDir = [Environment]::GetFolderPath('MyDocuments')
@@ -11,7 +11,7 @@ $CrestLnk = Join-Path $StartupDir 'Crest.lnk'
 $RmExe = 'C:\Program Files\Rainmeter\Rainmeter.exe'
 
 $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
-Write-Host "`n=== Status — Setup Windows Leve ===" -ForegroundColor Cyan
+Write-Host "`n=== Status - Setup Windows Leve ===" -ForegroundColor Cyan
 if ($cv) {
     Write-Host "Sistema: Windows $($cv.DisplayVersion) Build $($cv.CurrentBuild).$($cv.UBR)"
 }
