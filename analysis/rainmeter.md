@@ -16,6 +16,6 @@
 
 ## Cuidados ao Usar com `EveryThing-UI`
 
-- O Rainmeter executa skins `.ini` com `Plugin=RunCommand`, que podem rodar qualquer comando no contexto do seu usuário — por isso a auditoria das skins (feita em [`EveryThing-UI.md`](file:///c:/Users/cassi/Desktop/win/analysis/EveryThing-UI.md)) é essencial.
+- O Rainmeter executa skins `.ini` com `Plugin=RunCommand`, que podem rodar qualquer comando no contexto do seu usuário — por isso a auditoria das skins (feita em [`EveryThing-UI.md`](EveryThing-UI.md)) é essencial.
 - Para o teste leve, recomendamos usar o **instalador oficial assinado** do Rainmeter e carregar apenas 3–4 skins nativas do `EveryThing-UI`.
 - **Desinstalação:** Configurações > Aplicativos (remove o programa; para limpar skins/configs, remover `Documents\Rainmeter` e `%AppData%\Rainmeter` se desejar).

@@ -3,17 +3,15 @@
 Análise estática realizada sobre os clones locais (`--depth 1`) dos 4 repositórios escolhidos para o teste leve no Dell G15 (Ryzen 5 5600H, RTX 3050 4 GB, 16 GB RAM).
 
 > **Ambiente detectado:** Windows 11 Build `26300.10251` (`26H2`, x64) · `git 2.45.1` · `Python 3.12.10` · `Node v24.16.0` · sem `.NET SDK` instalado.
->
-> **Nota:** a API REST do GitHub retornou rate limit no IP atual; todos os dados abaixo vieram diretamente do código-fonte clonado em [`repos/`](file:///c:/Users/cassi/Desktop/win/repos).
 
 ## 1. Visão Geral
 
-| Repositório | Papel | Commit (`HEAD`) | Stack | Licença | Arquivos / Tamanho (sem `.git`) | Assinatura (Release oficial) |
+| Repositório | Papel | Stars / Release mais recente | Stack | Licença | Tamanho (sem `.git` / asset) | Assinatura (Release oficial) |
 | --- | --- | --- | --- | --- | --- | --- |
-| [`crest`](file:///c:/Users/cassi/Desktop/win/analysis/crest.md) | Notch + música + utilitários | `da1d1d8` (2026-12-20) | C# / WPF / .NET 8 (`v1.8.2`) | MIT | 157 / **9,83 MB** | Não assinado (SmartScreen avisa) |
-| [`EveryThing-UI`](file:///c:/Users/cassi/Desktop/win/analysis/EveryThing-UI.md) | Suite de skins Nothing OS | `6b671d3` (2026-11-29) | Rainmeter `.ini` + PS1/VBS + DLL | MIT | 1.175 / **317,76 MB** | `MediaPlayer.dll` não assinada |
-| [`TranslucentTB`](file:///c:/Users/cassi/Desktop/win/analysis/TranslucentTB.md) | Barra de tarefas transparente | `62276f0` (2026-11-24) | C++ / WinRT / XAML | GPLv3 | 410 / **3,74 MB** | Assinado na Microsoft Store |
-| [`rainmeter`](file:///c:/Users/cassi/Desktop/win/analysis/rainmeter.md) | Motor dos widgets na área de trabalho | `2e812e1` (2026-12-30) | C++ / Win32 | GPLv2 | 1.245 / **15,62 MB** | Assinado (SignPath Foundation) |
+| [`crest`](crest.md) | Notch + música + utilitários | 50 ★ · `v1.8.2` (`da1d1d8`) | C# / WPF / .NET 8 | MIT | 9,83 MB / `Crest-win-x64.exe` (70,55 MB) | Não assinado (SmartScreen avisa) |
+| [`EveryThing-UI`](EveryThing-UI.md) | Suite de skins Nothing OS | 93 ★ · `1.5` (`6b671d3`) | Rainmeter `.ini` + PS1/VBS + DLL | MIT | 317,76 MB / `.rmskin` (**331,79 MB**) | `MediaPlayer.dll` não assinada |
+| [`TranslucentTB`](TranslucentTB.md) | Barra de tarefas transparente | 21.335 ★ · `2026.4` (`62276f0`) | C++ / WinRT / XAML | GPLv3 | 3,74 MB / portátil x64 (1,73 MB) | Assinado na Microsoft Store |
+| [`rainmeter`](rainmeter.md) | Motor dos widgets na área de trabalho | 6.296 ★ · `v5.0.3.5430` (`2e812e1`) | C++ / Win32 | GPLv2 | 15,62 MB / `Rainmeter-5.0.3.exe` (1,52 MB) | Assinado (SignPath Foundation) |
 
 ## 2. Matriz de Segurança e Privacidade
 
