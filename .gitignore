@@ -1,0 +1,14 @@
+# Repositórios clonados para auditoria e artefatos empacotados
+repos/
+dist/
+
+# Dependências e caches comuns
+node_modules/
+__pycache__/
+.venv/
+venv/
+*.pyc
+*.download
+*.log
+.DS_Store
+Thumbs.db

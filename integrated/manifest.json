@@ -1,0 +1,82 @@
+{
+  "name": "win-setup-leve",
+  "version": "1.0.0",
+  "description": "Setup leve de customizacao do Windows 11 (estilo Setupy) com auditoria estatica, EveryThing-UI enxuto e scripts PowerShell de instalacao/desinstalacao.",
+  "target": {
+    "os": "Windows 11",
+    "testedBuild": "26300.10251 (26H2, x64)",
+    "profile": "leve (sem Electron, sem mods Windhawk, sem wallpaper animado)"
+  },
+  "components": [
+    {
+      "id": "crest",
+      "name": "Crest",
+      "repo": "https://github.com/rishii-hub/crest",
+      "commitAnalyzed": "da1d1d8",
+      "version": "1.8.2",
+      "license": "MIT",
+      "releaseUrl": "https://github.com/rishii-hub/crest/releases/latest",
+      "asset": "Crest-win-x64.exe",
+      "signed": false,
+      "installPath": "%LOCALAPPDATA%\\Programs\\Crest\\Crest.exe",
+      "notes": "Self-contained WPF/.NET 8. SmartScreen pode avisar por nao ter assinatura digital. Auto-update valida apenas tamanho, nao SHA-256."
+    },
+    {
+      "id": "rainmeter",
+      "name": "Rainmeter",
+      "repo": "https://github.com/rainmeter/rainmeter",
+      "commitAnalyzed": "2e812e1",
+      "license": "GPL-2.0",
+      "officialSite": "https://www.rainmeter.net/",
+      "wingetId": "Rainmeter.Rainmeter",
+      "signed": true,
+      "notes": "Instalador oficial assinado pela SignPath Foundation. Zero telemetria por padrao."
+    },
+    {
+      "id": "everything-ui-slim",
+      "name": "EveryThing-UI (Slim)",
+      "repo": "https://github.com/Prince-1652/EveryThing-UI",
+      "commitAnalyzed": "6b671d3",
+      "license": "MIT",
+      "sourcePath": "integrated/skins/EveryThing-UI",
+      "installPath": "%USERPROFILE%\\Documents\\Rainmeter\\Skins\\EveryThing-UI",
+      "originalSizeMb": 317.76,
+      "slimSizeKb": 400.4,
+      "included": [
+        "Battery",
+        "Calendar",
+        "Clock",
+        "Clock Analog",
+        "Clock Digital",
+        "Date",
+        "Audio Visualizer",
+        "Photos",
+        "Utilities/WiFi",
+        "Utilities/Volume",
+        "Utilities/RecycleBin"
+      ],
+      "excluded": [
+        { "module": "Pet", "reason": "289 MB de quadros PNG (muito pesado)" },
+        { "module": "Wallpaper", "reason": "27,5 MB (4.png tem 21,4 MB)" },
+        { "module": "Player + @Resources/Plugins/MediaPlayer.dll", "reason": "Redundante com Crest e DLL nao assinada sem origem documentada" },
+        { "module": "Weather", "reason": "Redundante com Crest (HTTPS) e usa PowerShell -EncodedCommand + HTTP ip-api.com" },
+        { "module": "Taskbar", "reason": "Conflita com TranslucentTB e usa RunSilent.vbs com ExecutionPolicy Bypass" },
+        { "module": "Utilities/Airplane e Utilities/Bluetooth", "reason": "Polling via powershell.exe a cada 5s" },
+        { "module": "System Status", "reason": "Dispara 2x powershell.exe a cada 60s" },
+        { "module": "Settings", "reason": "Links para modulos excluidos; ajuste via @Resources/Variables.inc" }
+      ]
+    },
+    {
+      "id": "translucenttb",
+      "name": "TranslucentTB",
+      "repo": "https://github.com/TranslucentTB/TranslucentTB",
+      "commitAnalyzed": "62276f0",
+      "license": "GPL-3.0",
+      "storeId": "9PF4KZ2VN4W9",
+      "wingetId": "CharlesMilette.TranslucentTB",
+      "releaseUrl": "https://github.com/TranslucentTB/TranslucentTB/releases/latest",
+      "signed": true,
+      "notes": "Zero rede/telemetria. Injeta ExplorerHooks/ExplorerTAP no explorer.exe (sem mods de terceiros)."
+    }
+  ]
+}
