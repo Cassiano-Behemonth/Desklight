@@ -86,7 +86,11 @@ if ($Crest) {
             }
         }
     } catch {
-        Write-Warning "Nao foi possivel consultar a API do GitHub (ex.: rate limit ou offline): $($_.Exception.Message)"
+        Write-Warning "API do GitHub indisponivel/rate limit ($($_.Exception.Message)). Usando release verificada v1.8.2 (fallback direto)."
+        $tag = 'v1.8.2'
+        $downloadUrl = 'https://github.com/rishii-hub/crest/releases/download/v1.8.2/Crest-win-x64.exe'
+        $expectedSize = 73975519
+        $expectedSha256 = 'A32F7D7D16A990A597FE8D59B7B49ED3F514E325F6A0246BCBCC6127AD4321CC'
     }
 
     if ($downloadUrl) {

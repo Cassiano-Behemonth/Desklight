@@ -19,6 +19,8 @@
       "releaseUrl": "https://github.com/rishii-hub/crest/releases/latest",
       "asset": "Crest-win-x64.exe",
       "assetSizeMb": 70.55,
+      "assetSizeBytes": 73975519,
+      "sha256": "A32F7D7D16A990A597FE8D59B7B49ED3F514E325F6A0246BCBCC6127AD4321CC",
       "signed": false,
       "installPath": "%LOCALAPPDATA%\\Programs\\Crest\\Crest.exe",
       "notes": "Self-contained WPF/.NET 8. SmartScreen pode avisar por nao ter assinatura digital. Auto-update valida apenas tamanho, nao SHA-256."
