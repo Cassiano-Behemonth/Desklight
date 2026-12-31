@@ -1,0 +1,294 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Setup Windows" Width="1160" SizeToContent="Height" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Bg}" Foreground="{DynamicResource Fg}"
+        FontFamily="Segoe UI" UseLayoutRounding="True">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Bg" Color="#0C0C0D"/>
+    <SolidColorBrush x:Key="Surface" Color="#161618"/>
+    <SolidColorBrush x:Key="Hover" Color="#222226"/>
+    <SolidColorBrush x:Key="Line" Color="#2C2C30"/>
+    <SolidColorBrush x:Key="Fg" Color="#F4F4F5"/>
+    <SolidColorBrush x:Key="Fg2" Color="#BDBDC5"/>
+    <SolidColorBrush x:Key="Muted" Color="#8E8E97"/>
+    <SolidColorBrush x:Key="Fill" Color="#3E3E47"/>
+    <Style x:Key="Card" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,0,8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="B" CornerRadius="12" Padding="14,10" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1.5">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Fg}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- botao pequeno de escolha (modelos e o que instalar) -->
+    <Style x:Key="Chip" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource Fg2}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="B" CornerRadius="8" Padding="13,6" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="B" Property="Background" Value="{DynamicResource Fg}"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Fg}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Bg}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource Fg2}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" Background="Transparent">
+              <Border x:Name="Track" Width="40" Height="22" CornerRadius="11" Background="{DynamicResource Line}">
+                <Ellipse x:Name="Dot" Width="16" Height="16" Fill="{DynamicResource Fg}" HorizontalAlignment="Left" Margin="3,0"/>
+              </Border>
+              <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Fg}"/>
+                <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Bg}"/>
+                <Setter TargetName="Dot" Property="HorizontalAlignment" Value="Right"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Muted}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Btn" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Background" Value="{DynamicResource Surface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="Padding" Value="13,6"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CityItem" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="B" CornerRadius="6" Padding="10,7" Background="Transparent">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MenuBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" CornerRadius="6" Padding="12,9" Background="Transparent">
+              <ContentPresenter HorizontalAlignment="Left"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Width" Value="112"/>
+    </Style>
+    <Style x:Key="Item" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Fg2}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="Margin" Value="0,3,0,0"/>
+    </Style>
+  </Window.Resources>
+
+  <Grid x:Name="Root">
+  <StackPanel x:Name="Page" Margin="26,20">
+    <DockPanel Margin="0,0,0,16">
+      <Button x:Name="Mode" MinWidth="125" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Modo claro" VerticalAlignment="Center"/>
+      <StackPanel>
+        <TextBlock FontSize="24" FontWeight="SemiBold" Text="Personalizar o Windows"/>
+        <TextBlock Text="Escolha o visual, a cidade e o que instalar" Foreground="{DynamicResource Muted}"/>
+      </StackPanel>
+    </DockPanel>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="680"/>
+        <ColumnDefinition Width="24"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <StackPanel x:Name="ThemePanel">
+        <Border Width="680" Height="382" CornerRadius="14" Background="#000000">
+          <Grid Width="680" Height="382">
+            <Grid.Clip><RectangleGeometry Rect="0,0,680,382" RadiusX="14" RadiusY="14"/></Grid.Clip>
+            <Image x:Name="Preview" Stretch="UniformToFill"/>
+            <MediaElement x:Name="Video" Stretch="UniformToFill" LoadedBehavior="Manual" UnloadedBehavior="Stop" IsMuted="True" Visibility="Collapsed"/>
+            <TextBlock x:Name="NoPreview" Text="Prévia indisponível para este formato (o wallpaper será aplicado mesmo assim)" Foreground="#BDBDC5" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+          </Grid>
+        </Border>
+
+        <DockPanel Margin="0,14,0,0">
+          <TextBlock Text="Wallpaper" Style="{StaticResource Label}"/>
+          <RadioButton x:Name="Neon" Style="{StaticResource Chip}" GroupName="T" IsChecked="True" Content="Neon City"/>
+          <RadioButton x:Name="Feudal" Style="{StaticResource Chip}" GroupName="T" Content="Japão Feudal"/>
+          <Button x:Name="PickWall" Style="{StaticResource Btn}" Content="Carregar o meu..."/>
+          <Button x:Name="GetLively" Style="{StaticResource Btn}" Content="Instalar Lively" Margin="8,0,0,0" Visibility="Collapsed"/>
+          <TextBlock x:Name="WallInfo" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+
+        <DockPanel Margin="0,10,0,0">
+          <TextBlock Text="Cidade do clima" Style="{StaticResource Label}"/>
+          <Border x:Name="CityBox" Width="420" HorizontalAlignment="Left" CornerRadius="8" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+            <Grid>
+              <TextBlock x:Name="CityHint" Text="Digite o nome da sua cidade..." Foreground="{DynamicResource Muted}" FontSize="14" VerticalAlignment="Center" Margin="13,0,0,0" IsHitTestVisible="False"/>
+              <TextBox x:Name="City" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Fg}" CaretBrush="{DynamicResource Fg}" FontSize="14" Padding="10,7,34,7"/>
+              <TextBlock x:Name="CityOk" Text="✓" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="Collapsed"/>
+            </Grid>
+          </Border>
+          <TextBlock x:Name="CityStatus" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        </DockPanel>
+      </StackPanel>
+
+      <DockPanel Grid.Column="2" LastChildFill="False">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+          <RadioButton x:Name="ModeFull" Style="{StaticResource Chip}" GroupName="M" IsChecked="True" Content="Perfil completo"/>
+          <RadioButton x:Name="ModeApps" Style="{StaticResource Chip}" GroupName="M" Content="Só aplicativos"/>
+          <RadioButton x:Name="ModeTheme" Style="{StaticResource Chip}" GroupName="M" Content="Só o tema"/>
+        </StackPanel>
+        <StackPanel x:Name="ProfilePanel" DockPanel.Dock="Top">
+          <RadioButton x:Name="Leve" Style="{StaticResource Card}" GroupName="P">
+            <StackPanel>
+              <TextBlock><Run Text="Leve" FontSize="15" FontWeight="SemiBold"/><Run Text="   Crest small · 28 MB" Foreground="{DynamicResource Muted}" FontSize="12"/></TextBlock>
+              <TextBlock Style="{StaticResource Item}" Text="Notch com música, Pomodoro e busca (usa o .NET 8, instalado se faltar), skins no Rainmeter e barra transparente. Sem telemetria; Crest não é assinado."/>
+            </StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="Medio" Style="{StaticResource Card}" GroupName="P" IsChecked="True">
+            <StackPanel>
+              <TextBlock><Run Text="Médio" FontSize="15" FontWeight="SemiBold"/><Run Text="   Crest full · 70 MB" Foreground="{DynamicResource Muted}" FontSize="12"/></TextBlock>
+              <TextBlock Style="{StaticResource Item}" Text="O mesmo notch já com tudo embutido (sem .NET), skins no Rainmeter e barra transparente. Sem telemetria; Crest não é assinado."/>
+            </StackPanel>
+          </RadioButton>
+          <RadioButton x:Name="Islet" Style="{StaticResource Card}" GroupName="P">
+            <StackPanel>
+              <TextBlock><Run Text="Islet" FontSize="15" FontWeight="SemiBold"/><Run Text="   Electron · 113 MB" Foreground="{DynamicResource Muted}" FontSize="12"/></TextBlock>
+              <TextBlock Style="{StaticResource Item}" Text="Notch com música e letras, mixer por app, OBS, notificações e painel do Claude Code, mais skins e barra. Pede admin, cria regra de firewall, envia telemetria mínima e não é assinado."/>
+            </StackPanel>
+          </RadioButton>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="2,8,0,0" Height="20">
+          <Button x:Name="Details" DockPanel.Dock="Right" Style="{StaticResource MenuBtn}" Visibility="Collapsed">
+            <TextBlock Text="ver detalhes" FontSize="12" Margin="-12,-9" TextDecorations="Underline" Foreground="{DynamicResource Muted}"/>
+          </Button>
+          <TextBlock x:Name="RunStep" Foreground="{DynamicResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <Grid DockPanel.Dock="Bottom" Height="46">
+          <Button x:Name="Install" Style="{StaticResource Btn}" Content="Instalar perfil completo" Background="{DynamicResource Fg}" BorderBrush="{DynamicResource Fg}" Foreground="{DynamicResource Bg}" FontWeight="SemiBold" FontSize="15"/>
+          <Grid x:Name="Running" Visibility="Collapsed">
+            <ProgressBar x:Name="RunBar" Minimum="0" Maximum="100">
+              <ProgressBar.Template>
+                <ControlTemplate TargetType="ProgressBar">
+                  <Border CornerRadius="8" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                    <Grid x:Name="PART_Track">
+                      <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="7" Background="{DynamicResource Fill}"/>
+                    </Grid>
+                  </Border>
+                </ControlTemplate>
+              </ProgressBar.Template>
+            </ProgressBar>
+            <TextBlock x:Name="RunText" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" MaxWidth="380" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </Grid>
+        <CheckBox x:Name="Simulate" DockPanel.Dock="Bottom" Style="{StaticResource Switch}" HorizontalAlignment="Left" Margin="0,0,0,10" Content="Apenas simular (não muda nada no PC)"/>
+      </DockPanel>
+    </Grid>
+
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,18,0,0" Padding="0,12,0,0">
+      <DockPanel>
+        <Button x:Name="UninstallMenu" DockPanel.Dock="Right" Style="{StaticResource Btn}" Content="Desinstalar  ▾"/>
+        <Button x:Name="Status" DockPanel.Dock="Left" Style="{StaticResource Btn}" Content="Ver status"/>
+        <TextBlock/>
+      </DockPanel>
+    </Border>
+
+    <Popup x:Name="StatusPopup" PlacementTarget="{Binding ElementName=Status}" Placement="Top" VerticalOffset="-4" StaysOpen="False" AllowsTransparency="True">
+      <Border Width="300" CornerRadius="10" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="14,10">
+        <StackPanel x:Name="StatusList" TextElement.Foreground="{DynamicResource Fg}"/>
+      </Border>
+    </Popup>
+    <Popup x:Name="LogPopup" PlacementTarget="{Binding ElementName=Details}" Placement="Top" VerticalOffset="-6" HorizontalOffset="-390" StaysOpen="False" AllowsTransparency="True">
+      <Border Width="470" Height="260" CornerRadius="10" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4">
+        <TextBox x:Name="RunLog" IsReadOnly="True" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Fg2}" FontFamily="Consolas" FontSize="11.5" Padding="6" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+      </Border>
+    </Popup>
+    <Popup x:Name="CityPopup" PlacementTarget="{Binding ElementName=CityBox}" Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True">
+      <Border Width="420" CornerRadius="9" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4">
+        <ListBox x:Name="Cities" MaxHeight="230" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource CityItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      </Border>
+    </Popup>
+    <Popup x:Name="UninstallPopup" PlacementTarget="{Binding ElementName=UninstallMenu}" Placement="Top" VerticalOffset="-4" HorizontalOffset="-251" StaysOpen="False" AllowsTransparency="True">
+      <Border Width="360" CornerRadius="9" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4">
+        <StackPanel>
+          <Button x:Name="RemoveTheme" Style="{StaticResource MenuBtn}">
+            <StackPanel><TextBlock Text="Só o tema" FontWeight="SemiBold"/><TextBlock Text="Tira os widgets e devolve o seu wallpaper" Foreground="{DynamicResource Muted}"/></StackPanel>
+          </Button>
+          <Button x:Name="Remove" Style="{StaticResource MenuBtn}">
+            <StackPanel><TextBlock Text="Tema, Crest e skins" FontWeight="SemiBold"/><TextBlock Text="Os outros aplicativos continuam instalados" Foreground="{DynamicResource Muted}"/></StackPanel>
+          </Button>
+          <Button x:Name="Uninstall" Style="{StaticResource MenuBtn}">
+            <StackPanel><TextBlock Text="Tudo" FontWeight="SemiBold" Foreground="#E5484D"/><TextBlock Text="Desinstala os aplicativos e apaga os arquivos" Foreground="{DynamicResource Muted}"/></StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+    </Popup>
+  </StackPanel>
+
+  </Grid>
+</Window>

@@ -11,12 +11,22 @@ param(
     [switch]$TranslucentTB,
     [switch]$CrestStartup,
     [switch]$NoLaunch,
+    [switch]$Theme,
+    [switch]$NoTheme,
+    [ValidateSet('neon', 'feudal')]
+    [string]$ThemeName = 'neon',
+    [string]$City,
+    [string]$CityData,
+    [string]$Wallpaper,
+    [switch]$Lively,
     [ValidatePattern('^#?[0-9A-Fa-f]{6}$')]
     [string]$AccentColor,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+. (Join-Path $PSScriptRoot 'lib.ps1')
 
 # Se -All for usado sem -Profile, mantem compatibilidade com o perfil medio (Crest standalone)
 if ($All -and -not $Profile) {
@@ -24,7 +34,7 @@ if ($All -and -not $Profile) {
 }
 
 # Menu interativo se nenhum perfil/flag for passado
-$anyFlag = [bool]$Profile -or $Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $Skins -or $TranslucentTB
+$anyFlag = [bool]$Profile -or $Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $Skins -or $TranslucentTB -or $Theme -or $Lively
 if (-not $anyFlag) {
     Write-Host "`n=== Setup Windows (Crest / Islet + Rainmeter + EveryThing-UI Slim + TranslucentTB) ===" -ForegroundColor Cyan
     Write-Host "Escolha o perfil:"
@@ -32,7 +42,9 @@ if (-not $anyFlag) {
     Write-Host "  [2] MEDIO  - Crest full standalone (70 MB, sem .NET) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
     Write-Host "  [3] ISLET  - Islet (113 MB, Electron, mixer por app + OBS) + Rainmeter + Skins + TranslucentTB (abre ao finalizar)"
     Write-Host "  [4] Apenas EveryThing-UI Slim (skins)"
-    Write-Host "  [5] Desinstalar (remover setup)"
+    Write-Host "  [5] Apenas um tema (wallpaper + widgets; instala o Rainmeter se faltar)"
+    Write-Host "  [6] Remover o tema (volta ao wallpaper anterior)"
+    Write-Host "  [7] Desinstalar (remover setup)"
     Write-Host "  [0] Cancelar"
     $choice = Read-Host "Opcao"
     switch ($choice) {
@@ -41,20 +53,61 @@ if (-not $anyFlag) {
         '3' { $Profile = 'islet' }
         '4' { $Skins = $true }
         '5' {
+            $Rainmeter = $true
+            $Theme = $true
+        }
+        '6' {
+            & (Join-Path $PSScriptRoot 'theme.ps1') -Revert -DryRun:$DryRun
+            exit 0
+        }
+        '7' {
             $uninst = Join-Path $PSScriptRoot 'uninstall.ps1'
             Write-Host "`nModo de desinstalacao:" -ForegroundColor Yellow
-            Write-Host "  [1] Basico (fecha apps, remove Crest, atalho e skins)"
-            Write-Host "  [2] Completo (inclui dados do Crest, Rainmeter, TranslucentTB e Islet)"
+            Write-Host "  [1] Basico (remove Crest, skins e tema; mantem os outros apps)"
+            Write-Host "  [2] Completo (desinstala TODOS os apps e apaga os arquivos)"
             Write-Host "  [0] Cancelar"
             $uChoice = Read-Host "Opcao"
             switch ($uChoice) {
                 '1' { & $uninst -DryRun:$DryRun }
-                '2' { & $uninst -RemoveCrestData -UninstallApps -DryRun:$DryRun }
+                '2' { & $uninst -Full -DryRun:$DryRun }
                 default { Write-Host "Cancelado." }
             }
             exit 0
         }
         default { Write-Host "Cancelado."; exit 0 }
+    }
+    if ($Profile -and -not $NoTheme) {
+        $answer = Read-Host "Aplicar um tema? [1] Neon City  [2] Japao Feudal  [n] Nenhum (Enter = 1)"
+        if ($answer -match '^\s*[nN]') { $NoTheme = $true }
+        elseif ($answer -match '^\s*2') { $ThemeName = 'feudal' }
+    } elseif ($Theme) {
+        $answer = Read-Host "Qual tema? [1] Neon City  [2] Japao Feudal (Enter = 1)"
+        if ($answer -match '^\s*2') { $ThemeName = 'feudal' }
+    }
+    if ($Theme -or ($Profile -and -not $NoTheme)) {
+        $City = Read-Host "Sua cidade, para o clima (Enter = manter a anterior ou sem clima)"
+
+        Write-Host "`nWallpaper:" -ForegroundColor Cyan
+        if (Get-Lively) {
+            Write-Host "  [1] Modelo pronto do tema   [2] Carregar o meu arquivo (video, gif ou imagem)"
+            $pick = Read-Host "Opcao (Enter = 1)"
+        } else {
+            Write-Host "  Lively Wallpaper nao encontrado (e ele que anima os videos)." -ForegroundColor DarkYellow
+            Write-Host "  [1] Imagem do tema   [2] Carregar uma imagem minha   [3] Instalar o Lively agora"
+            $pick = Read-Host "Opcao (Enter = 1)"
+            if ($pick -eq '3') {
+                $Lively = $true
+                $pick = Read-Host "Depois de instalar: [1] Modelo do tema   [2] Carregar o meu arquivo (Enter = 1)"
+            }
+        }
+        if ($pick -eq '2') {
+            Add-Type -AssemblyName System.Windows.Forms
+            $dialog = New-Object Windows.Forms.OpenFileDialog
+            $dialog.Title = 'Escolha o wallpaper'
+            $dialog.Filter = 'Video, gif ou imagem|*.mp4;*.webm;*.mkv;*.mov;*.avi;*.gif;*.jpg;*.jpeg;*.png;*.bmp'
+            if ($dialog.ShowDialog() -eq 'OK') { $Wallpaper = $dialog.FileName; Write-Host "  $Wallpaper" }
+            else { Write-Host "  Nenhum arquivo: usando o modelo do tema." }
+        }
     }
 }
 
@@ -81,6 +134,9 @@ if ($Profile) {
         }
     }
 }
+
+# Os perfis aplicam um tema por padrao (use -NoTheme para pular)
+if ($Profile -and -not $NoTheme) { $Theme = $true }
 
 # Impede rodar/instalar Crest e Islet no mesmo comando (dois notches empilhados)
 if (($Crest -or $CrestSmall) -and $Islet) {
@@ -167,7 +223,7 @@ function Download-VerifiedFile {
     $dir = Split-Path -Parent $Dest
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $tmp = "$Dest.download"
-    Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing
+    Save-Url $Url $tmp "Baixando $(Split-Path -Leaf $Dest)" $ExpectedSize
     $actualSize = (Get-Item $tmp).Length
     if ($ExpectedSize -gt 0 -and $actualSize -ne $ExpectedSize) {
         Remove-Item $tmp -Force -ErrorAction SilentlyContinue
@@ -213,7 +269,7 @@ if ($Crest -or $CrestSmall) {
             Write-Host "  .NET 8 Desktop Runtime nao encontrado." -ForegroundColor DarkYellow
             if (Get-Command winget -ErrorAction SilentlyContinue) {
                 Invoke-Safe "Instalar .NET 8 Desktop Runtime via winget (Microsoft.DotNet.DesktopRuntime.8)" {
-                    winget install --id Microsoft.DotNet.DesktopRuntime.8 --exact --source winget
+                    Invoke-Winget 'install' 'Microsoft.DotNet.DesktopRuntime.8' '.NET 8 Desktop Runtime' @('--silent')
                 }
             } else {
                 Write-Host "  Baixe manualmente em: https://dotnet.microsoft.com/download/dotnet/8.0" -ForegroundColor DarkYellow
@@ -290,7 +346,7 @@ if ($Rainmeter) {
         Write-Host "  Rainmeter ja esta instalado em $RmExe" -ForegroundColor Green
     } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
         Invoke-Safe "Instalar Rainmeter via winget (Rainmeter.Rainmeter)" {
-            winget install --id Rainmeter.Rainmeter --exact --source winget
+            Invoke-Winget 'install' 'Rainmeter.Rainmeter' 'Rainmeter' @('--silent')
         }
     } else {
         Write-Host "  winget nao disponivel. Baixe em: https://www.rainmeter.net/" -ForegroundColor DarkYellow
@@ -335,7 +391,7 @@ if ($TranslucentTB) {
         Write-Host "  TranslucentTB ja instalado (Store/MSIX v$($ttbInstalled.Version))." -ForegroundColor Green
     } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
         Invoke-Safe "Instalar TranslucentTB via winget (CharlesMilette.TranslucentTB)" {
-            winget install --id CharlesMilette.TranslucentTB --exact --source winget
+            Invoke-Winget 'install' 'CharlesMilette.TranslucentTB' 'TranslucentTB' @('--silent')
         }
     } else {
         Write-Host "  Recomendado (assinado): Microsoft Store -> 'TranslucentTB'" -ForegroundColor DarkYellow
@@ -393,6 +449,22 @@ if (-not $NoLaunch -and ($Crest -or $CrestSmall -or $Islet -or $Rainmeter -or $T
             Write-Host "  TranslucentTB ja esta rodando." -ForegroundColor Green
         }
     }
+}
+
+# Lively (opcional, so quando pedido)
+if ($Lively) {
+    Write-Step "Lively Wallpaper"
+    if (Get-Lively) {
+        Write-Host "  Lively ja esta instalado." -ForegroundColor Green
+    } else {
+        Invoke-Safe "Instalar Lively Wallpaper via winget" { Invoke-Winget 'install' 'rocksdanister.LivelyWallpaper' 'Lively Wallpaper' @('--silent') }
+    }
+}
+
+# 6. Tema (wallpaper + widgets). Vem depois de abrir o Rainmeter.
+if ($Theme -and -not $NoTheme) {
+    if (-not $DryRun -and -not $NoLaunch -and (Test-Path $RmExe)) { Start-Sleep -Seconds 3 }
+    & (Join-Path $PSScriptRoot 'theme.ps1') -Name $ThemeName -City $City -CityData $CityData -Wallpaper $Wallpaper -DryRun:$DryRun
 }
 
 Write-Host "`nConcluido! Use .\integrated\scripts\status.ps1 para conferir o estado." -ForegroundColor Cyan

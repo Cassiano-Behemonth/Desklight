@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$AsObject)   # AsObject: devolve as linhas (usado pela janela)
 
 $DocsDir = [Environment]::GetFolderPath('MyDocuments')
 if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
@@ -75,4 +75,4 @@ $rows = @(
     }
 )
 
-$rows | Format-Table -AutoSize
+if ($AsObject) { $rows } else { $rows | Format-Table -AutoSize }

@@ -17,6 +17,10 @@ Todos os 3 perfis incluem:
 
 > O instalador garante que **Crest** e **Islet** nunca rodam ao mesmo tempo (evita dois notches empilhados). Use `-NoLaunch` se quiser instalar sem abrir os apps automaticamente.
 
+## Janela do setup
+
+Dê dois cliques em [`Setup.cmd`](Setup.cmd): prévia do tema, escolha do perfil, instalação, status e desinstalação, tudo dentro da própria janela (modo escuro ou claro). A opção **Apenas simular** mostra o que seria feito sem alterar o PC.
+
 ## Como usar
 
 ```powershell
@@ -35,6 +39,28 @@ Todos os 3 perfis incluem:
 & "C:\Users\cassi\Desktop\win\integrated\scripts\status.ps1"
 & "C:\Users\cassi\Desktop\win\integrated\scripts\uninstall.ps1"
 ```
+
+## Temas
+
+| Tema | Visual |
+| --- | --- |
+| `neon` | Cidade cyber com chuva e carros voadores |
+| `feudal` | Japão feudal com pétalas, lanternas e pássaros |
+
+Cada tema aplica: wallpaper (video no Lively Wallpaper, se instalado; senao imagem), widgets no Rainmeter (relógio com clima, sistema com GPU, tarefas marcáveis e botões de energia) e a barra do Windows original pintada com a cor do tema via TranslucentTB. Arte própria, sem assets de terceiros. O clima só funciona se você informar a cidade; ela é enviada ao Open-Meteo por HTTPS.
+
+```powershell
+& ".\integrated\scripts\theme.ps1" -Name feudal        # aplica
+& ".\integrated\scripts\theme.ps1" -Name neon -City "Sua Cidade"
+& ".\integrated\scripts\theme.ps1" -Revert             # volta ao wallpaper e à barra anteriores
+& ".\integrated\scripts\uninstall.ps1" -Full           # desinstala os apps e apaga os arquivos
+```
+
+### Wallpaper próprio e edição nos widgets
+
+- No instalador e na janela você escolhe o modelo do tema ou carrega seu arquivo (vídeo, gif ou imagem). Vídeo e gif precisam do Lively.
+- Os modelos em vídeo são lidos de `integrated/theme/<tema>/video.mp4` (fora do Git, por serem de terceiros).
+- Nos widgets: clique na cidade para trocar, no texto da tarefa para editar e na bolinha para marcar.
 
 ## Estrutura do repositório
 

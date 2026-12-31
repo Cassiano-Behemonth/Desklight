@@ -2,10 +2,16 @@
 param(
     [switch]$RemoveCrestData,
     [switch]$UninstallApps,
+    [switch]$Full,
     [switch]$DryRun
 )
 
+$ProgressPreference = 'SilentlyContinue'
+. (Join-Path $PSScriptRoot 'lib.ps1')
 $ErrorActionPreference = 'Stop'
+
+# -Full = remover apps E arquivos (nao so desativar)
+if ($Full) { $RemoveCrestData = $true; $UninstallApps = $true }
 
 $DocsDir = [Environment]::GetFolderPath('MyDocuments')
 if (-not $DocsDir) { $DocsDir = Join-Path $env:USERPROFILE 'Documents' }
@@ -27,7 +33,11 @@ function Invoke-Safe([string]$Desc, [scriptblock]$Action) {
 
 Write-Host "`n=== Desinstalando Setup Windows ===" -ForegroundColor Cyan
 
-foreach ($procName in @('Crest', 'Islet', 'TranslucentTB', 'Rainmeter')) {
+# Antes de fechar o Rainmeter: tira os widgets do tema e restaura o wallpaper
+& (Join-Path $PSScriptRoot 'theme.ps1') -Revert -DryRun:$DryRun
+
+$toStop = @('Crest', 'Islet', 'TranslucentTB', 'Rainmeter')
+foreach ($procName in $toStop) {
     $procs = Get-Process -Name $procName -ErrorAction SilentlyContinue
     if ($procs) {
         Invoke-Safe "Fechar processo $procName" {
@@ -87,7 +97,7 @@ if ($RemoveCrestData -and (Test-Path $CrestData)) {
 if (Test-Path $IsletUninst) {
     if ($UninstallApps) {
         Invoke-Safe "Executar desinstalador oficial do Islet" {
-            Start-Process -FilePath $IsletUninst -Wait
+            Start-Process -FilePath $IsletUninst -ArgumentList '/S' -Wait   # silencioso; pede UAC
         }
     } else {
         Write-Host "  Islet encontrado (use -UninstallApps ou Configuracoes > Aplicativos para remover)." -ForegroundColor DarkYellow
@@ -102,18 +112,57 @@ try {
     }
 } catch { }
 
+function Remove-Folder([string]$Path) {
+    if (Test-Path -LiteralPath $Path) {
+        Invoke-Safe "Apagar $Path" { Remove-DirWithRetry -Path $Path -Label $Path }
+    }
+}
+
 if ($UninstallApps) {
+    # Apps da Store (MSIX): remover o pacote apaga tambem os dados dele
+    foreach ($pattern in '*TranslucentTB*') {
+        $pkg = Get-AppxPackage -Name $pattern -ErrorAction SilentlyContinue
+        if ($pkg) {
+            Invoke-Safe "Desinstalar $($pkg.Name)" {
+                $pkg | Remove-AppxPackage
+                Write-Host "  $($pkg.Name) desinstalado." -ForegroundColor Green
+            }
+        }
+    }
     if (Get-Command winget -ErrorAction SilentlyContinue) {
-        Invoke-Safe "Desinstalar Rainmeter e TranslucentTB via winget" {
-            winget uninstall --id Rainmeter.Rainmeter --exact
-            winget uninstall --id CharlesMilette.TranslucentTB --exact
+        $ids = @('Rainmeter.Rainmeter')
+        foreach ($id in $ids) {
+            Invoke-Safe "Desinstalar $id via winget" { Invoke-Winget 'uninstall' $id "Removendo $(($id -split '\.')[-1])" @('--silent') }
         }
     } else {
-        Write-Host "  Para remover Rainmeter e TranslucentTB, use Configuracoes > Aplicativos." -ForegroundColor DarkYellow
+        Write-Host "  Para remover o Rainmeter, use Configuracoes > Aplicativos." -ForegroundColor DarkYellow
     }
 } else {
-    Write-Host "`n  Rainmeter, TranslucentTB e Islet podem ser removidos em Configuracoes > Aplicativos" -ForegroundColor DarkYellow
-    Write-Host "  (ou rode este script com -UninstallApps)." -ForegroundColor DarkYellow
+    Write-Host "`n  Rainmeter, TranslucentTB e Islet continuam instalados." -ForegroundColor DarkYellow
+    Write-Host "  Para remover apps e arquivos, rode com -Full." -ForegroundColor DarkYellow
+}
+
+if ($Full) {
+    Remove-Folder (Join-Path $env:APPDATA 'Rainmeter')
+    Remove-Folder (Join-Path $env:APPDATA 'Islet')
+    Remove-Folder (Join-Path $env:APPDATA 'win-setup-leve')
+    # Da pasta de skins so sai o que veio deste setup; skins de outras origens ficam
+    $skinRoot = Join-Path $DocsDir 'Rainmeter\Skins'
+    Remove-Folder (Join-Path $skinRoot 'illustro')
+    $vault = Join-Path $skinRoot '@Vault'
+    if ((Test-Path $vault) -and -not (Get-ChildItem $vault -Recurse -File)) { Remove-Folder $vault }
+    if ((Test-Path $skinRoot) -and -not (Get-ChildItem $skinRoot -ErrorAction SilentlyContinue)) {
+        Remove-Folder (Join-Path $DocsDir 'Rainmeter')
+    }
 }
 
 Write-Host "`nPronto!" -ForegroundColor Cyan
+
+# Residuos: entradas de inicializacao que apontam para programas que ja nao existem
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+foreach ($name in 'Crest', 'electron.app.Islet') {
+    $command = (Get-ItemProperty $runKey -Name $name -ErrorAction SilentlyContinue).$name
+    if ($command -and $command -match '^"([^"]+)"' -and -not (Test-Path -LiteralPath $Matches[1])) {
+        Invoke-Safe "Remover inicializacao orfa: $name" { Remove-ItemProperty $runKey -Name $name }
+    }
+}
