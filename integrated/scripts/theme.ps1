@@ -29,6 +29,7 @@ $TaskbarScript = Join-Path $DataDir 'winbar.ps1'
 $DockData = Join-Path $DataDir 'dock'
 $CityFile = Join-Path $DataDir 'city.txt'
 $TtbBackup = Join-Path $DataDir 'translucenttb.backup.json'
+$TtbPaused = Join-Path $DataDir 'translucenttb.pausado.txt'
 
 Add-Type -Namespace Win32 -Name Shell -MemberDefinition @'
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(uint a, uint b, string c, uint d);
@@ -187,7 +188,39 @@ function Get-TtbSettings {
     $pkg = Get-AppxPackage -Name '*TranslucentTB*' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $pkg) { return $null }
     $file = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\RoamingState\settings.json"
-    return [PSCustomObject]@{ File = $file; Family = $pkg.PackageFamilyName }
+    $startup = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($pkg.PackageFamilyName)\TranslucentTB"
+    return [PSCustomObject]@{ File = $file; Family = $pkg.PackageFamilyName; Startup = $startup }
+}
+
+function Start-Ttb($Ttb) {
+    if (Get-Process -Name 'TranslucentTB' -ErrorAction SilentlyContinue) { return }
+    Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$($Ttb.Family)!TranslucentTB"
+    for ($i = 0; $i -lt 50 -and -not (Get-Process -Name 'TranslucentTB' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
+}
+
+# Com o dock a barra fica invisivel, entao o TranslucentTB so ocuparia memoria:
+# fecha e tira do inicio do Windows (State: 2 = ligado, 1 = desligado pelo usuario)
+function Suspend-Ttb {
+    $ttb = Get-TtbSettings
+    if (-not $ttb) { return }
+    $running = Get-Process -Name 'TranslucentTB' -ErrorAction SilentlyContinue
+    $state = (Get-ItemProperty $ttb.Startup -Name State -ErrorAction SilentlyContinue).State
+    if (-not $running -and $state -ne 2) { return }
+    if (-not (Test-Path $TtbPaused)) { Set-Content $TtbPaused "$state" }
+    if ($state -eq 2) { Set-ItemProperty $ttb.Startup -Name State -Value 1 }
+    if ($running) { $running | Stop-Process -Force }
+    Write-Host "  TranslucentTB pausado (o dock ja esconde a barra)." -ForegroundColor Green
+}
+
+# So religa o que o Suspend-Ttb desligou
+function Resume-Ttb {
+    if (-not (Test-Path $TtbPaused)) { return }
+    $ttb = Get-TtbSettings
+    if ($ttb) {
+        if ("$(Get-Content $TtbPaused)".Trim() -eq '2') { Set-ItemProperty $ttb.Startup -Name State -Value 2 }
+        Start-Ttb $ttb
+    }
+    Remove-Item $TtbPaused -Force
 }
 
 function Set-TaskbarColor([string]$Hex) {
@@ -205,9 +238,7 @@ function Set-TaskbarColor([string]$Hex) {
         if ($section -ne 'desktop_appearance') { $json.$section.enabled = $true }
     }
     [IO.File]::WriteAllText($ttb.File, ($json | ConvertTo-Json -Depth 8))   # sem BOM
-    if (-not (Get-Process -Name 'TranslucentTB' -ErrorAction SilentlyContinue)) {
-        Start-Process explorer.exe -ArgumentList "shell:AppsFolder\$($ttb.Family)!TranslucentTB"
-    }
+    Start-Ttb $ttb
     Write-Host "  Barra do Windows pintada com a cor do tema." -ForegroundColor Green
 }
 
@@ -302,6 +333,7 @@ if ($Revert) {
     }
     Stop-TaskbarHider
     Restore-TaskbarColor
+    Resume-Ttb
     if ($backup) { Set-TaskbarAutoHide ([bool]$backup.TaskbarAutoHide) }
     elseif (Test-Path $DockData) { Set-TaskbarAutoHide $false }
     if (Test-Path $RainmeterLnk) { Remove-Item $RainmeterLnk -Force }
@@ -386,6 +418,7 @@ if (-not (Test-Path $RmExe)) {
     Write-Host "  Rainmeter nao instalado: widgets pulados (a barra do Windows foi mantida)." -ForegroundColor DarkYellow
     # o Rainmeter pode ter sido removido por fora depois de o dock esconder a barra
     Stop-TaskbarHider
+    Resume-Ttb
     Set-TaskbarAutoHide ([bool](Get-Content $BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json).TaskbarAutoHide)
     if (Test-Path $RainmeterLnk) { Remove-Item $RainmeterLnk -Force }
     return
@@ -466,9 +499,11 @@ Stop-TaskbarHider
 if (Test-Path $TaskbarScript) { Remove-Item $TaskbarScript -Force }
 $b = Get-Content $BackupFile -Raw -Encoding UTF8 | ConvertFrom-Json
 Set-TaskbarAutoHide ($dock -or [bool]$b.TaskbarAutoHide)
-if ($dock) { Start-TaskbarHider }
-
-$line = Get-Content -LiteralPath (Join-Path $res 'Theme.inc') | Where-Object { $_ -match '^TaskbarColor=([0-9A-Fa-f]{8})' } | Select-Object -First 1
-if ($line) {
-    Set-TaskbarColor ($line -split '=')[1].Trim()
+if ($dock) {
+    Start-TaskbarHider
+    Suspend-Ttb
+} else {
+    $line = Get-Content -LiteralPath (Join-Path $res 'Theme.inc') | Where-Object { $_ -match '^TaskbarColor=([0-9A-Fa-f]{8})' } | Select-Object -First 1
+    if ($line) { Set-TaskbarColor ($line -split '=')[1].Trim() }
+    Resume-Ttb
 }

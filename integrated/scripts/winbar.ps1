@@ -54,6 +54,7 @@ public static class Shell {
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll")] public static extern bool FreeConsole();
+    [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr process);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder path, ref int size);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr p, ref int size, StringBuilder id);
 
@@ -151,6 +152,12 @@ public static class Shell {
         if (cls == "Progman" || cls == "WorkerW" || cls == "Windows.UI.Core.CoreWindow" || cls.StartsWith("Xaml")) return false;
         RECT r; if (!GetWindowRect(h, out r)) return false;
         return r.L <= 0 && r.T <= 0 && r.R >= GetSystemMetrics(0) && r.B >= GetSystemMetrics(1) && (GetWindowLong(h, GWL_STYLE) & 0x00C00000) != 0x00C00000;
+    }
+
+    // devolve ao Windows a memoria usada so para iniciar; o que ainda for preciso volta sozinho
+    public static void ReleaseStartupMemory() {
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        using (var self = System.Diagnostics.Process.GetCurrentProcess()) EmptyWorkingSet(self.Handle);
     }
 
     // transparencia total em vez de esconder: a tecla Windows nao traz a barra de volta
@@ -534,6 +541,11 @@ $timer.Add_Tick({
     } catch { Write-Fault $_ }
 })
 
+# uma vez so: repetir trocaria memoria por CPU
+$trim = New-Object Windows.Threading.DispatcherTimer
+$trim.Interval = [TimeSpan]::FromSeconds(15)
+$trim.Add_Tick({ $trim.Stop(); try { [Shell]::ReleaseStartupMemory() } catch { Write-Fault $_ } })
+
 try {
     Update-Status
     Update-Windows
@@ -541,6 +553,7 @@ try {
     Set-Position
     [Shell]::Taskbar($true)
     $timer.Start()
+    $trim.Start()
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.ApartmentState = 'MTA'
     $runspace.Open()

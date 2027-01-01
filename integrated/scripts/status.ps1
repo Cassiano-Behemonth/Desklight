@@ -71,7 +71,9 @@ $rows = @(
         Componente = 'TranslucentTB'
         Instalado  = [bool]$ttbPkg
         Rodando    = [bool](Get-Process -Name 'TranslucentTB' -ErrorAction SilentlyContinue)
-        Detalhe    = if ($ttbPkg) { "Store v$($ttbPkg.Version)" } else { 'Nao instalado (ou portatil)' }
+        Detalhe    = if (-not $ttbPkg) { 'Nao instalado (ou portatil)' }
+            elseif (Test-Path (Join-Path $env:APPDATA 'win-setup-leve\translucenttb.pausado.txt')) { "Store v$($ttbPkg.Version) (pausado: o dock ja esconde a barra)" }
+            else { "Store v$($ttbPkg.Version)" }
     }
 )
 
