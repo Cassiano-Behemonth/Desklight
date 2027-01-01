@@ -49,8 +49,14 @@ function Save-Png($Bitmap, [string]$File) {
 }
 
 # ---------- Apps ----------
+# escolhidos no proprio dock (botao direito > fixar ou desafixar); sem o arquivo, valem os sugeridos abaixo
+$DockPinsFile = Join-Path $env:APPDATA 'win-setup-leve\dock-fixos.json'
+
 # somente os que existem neste PC entram no dock
 function Get-DockApps {
+    if (Test-Path -LiteralPath $DockPinsFile) {
+        return (Get-Content -LiteralPath $DockPinsFile -Raw -Encoding UTF8 | ConvertFrom-Json).Apps
+    }
     $wanted = @(
         @{ Match = '^Microsoft Edge$'; Process = 'msedge.exe' }
         @{ Match = '^Alienware Command Center$' }
@@ -165,7 +171,7 @@ function Get-WidgetColors([string]$ThemeInc, $Palette) {
 
 # ---------- Dados do dock ----------
 # icones e cores que o winbar.ps1 le
-function Write-DockData([string]$Folder, [hashtable]$Palette) {
+function Write-DockData([string]$Folder, $Palette) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Folder 'icons') | Out-Null
     $i = 0
     $apps = @(foreach ($app in Get-DockApps) {

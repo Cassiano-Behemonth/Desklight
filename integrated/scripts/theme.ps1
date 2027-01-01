@@ -30,6 +30,8 @@ $DockData = Join-Path $DataDir 'dock'
 $CityFile = Join-Path $DataDir 'city.txt'
 $TtbBackup = Join-Path $DataDir 'translucenttb.backup.json'
 $TtbPaused = Join-Path $DataDir 'translucenttb.pausado.txt'
+$SearchKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'
+$SearchBackup = Join-Path $DataDir 'caixa-de-pesquisa.txt'
 
 Add-Type -Namespace Win32 -Name Shell -MemberDefinition @'
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(uint a, uint b, string c, uint d);
@@ -157,6 +159,23 @@ function Show-Taskbar {
     }
 }
 
+# Com a caixa de pesquisa na barra, a busca do Windows usa aquele campo, que ficaria embaixo do dock.
+# Desligada (0), a janela da busca traz o proprio campo.
+function Hide-SearchBox {
+    if (-not (Test-Path $SearchKey)) { return }
+    $mode = (Get-ItemProperty $SearchKey -Name SearchboxTaskbarMode -ErrorAction SilentlyContinue).SearchboxTaskbarMode
+    if (-not (Test-Path $SearchBackup)) { Set-Content $SearchBackup "$mode" }   # vazio = nao definido
+    Set-ItemProperty $SearchKey -Name SearchboxTaskbarMode -Value 0 -Type DWord
+}
+
+function Restore-SearchBox {
+    if (-not (Test-Path $SearchBackup)) { return }
+    $mode = "$(Get-Content $SearchBackup)".Trim()
+    if ($mode) { Set-ItemProperty $SearchKey -Name SearchboxTaskbarMode -Value ([int]$mode) -Type DWord }
+    else { Remove-ItemProperty $SearchKey -Name SearchboxTaskbarMode -ErrorAction SilentlyContinue }
+    Remove-Item $SearchBackup -Force
+}
+
 function Stop-TaskbarHider {
     if (Test-Path $TaskbarLnk) { Remove-Item $TaskbarLnk -Force }
     # o evento some quando o dock termina (espera ate 3 s)
@@ -167,6 +186,7 @@ function Stop-TaskbarHider {
         Start-Sleep -Milliseconds 100
     }
     Show-Taskbar   # o dock encerrado a forca nao devolve a barra
+    Restore-SearchBox
 }
 
 # Dock proprio: tambem deixa a barra invisivel (a auto-ocultacao nao segura a tecla Windows)
@@ -180,6 +200,7 @@ function Start-TaskbarHider {
     $shortcut.Arguments = "`"$powershell`" -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$TaskbarScript`""
     $shortcut.WindowStyle = 7   # minimizado
     $shortcut.Save()
+    Hide-SearchBox
     Start-Process -FilePath $TaskbarLnk
 }
 

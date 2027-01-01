@@ -118,14 +118,16 @@ function Add-Dock($Canvas, $Palette) {
     if ($null -eq $script:dockItems) { return }   # ainda carregando
     # mesmas medidas do dock (winbar.ps1)
     $count = $script:dockItems.Count
-    $width = 60 + 48 * $count + 9 + 96 + 9 + 96 + 9 + 88
+    $width = 94 + 48 * $count + 9 + 96 + 9 + 126 + 9 + 88
     $left = (1920 - $width) / 2; $top = 1010
     Add-Box $Canvas $left $top $width 62 $Palette.Panel 18 $Palette.Border
 
     Add-Box $Canvas ($left + 12) ($top + 11) 40 40 $Palette.Accent 9
     foreach ($pos in @(@(23, 22), @(33, 22), @(23, 32), @(33, 32))) { Add-Box $Canvas ($left + $pos[0]) ($top + $pos[1]) 8 8 '20,20,28' }
 
-    $x = $left + 60
+    Add-Text $Canvas ([string][char]0xE721) ($left + 75) ($top + 23) 12 $Palette.Text 'Segoe MDL2 Assets' 'Center'
+
+    $x = $left + 94
     foreach ($bitmap in $script:dockItems) {
         $icon = New-Object Windows.Controls.Image
         $icon.Source = $bitmap; $icon.Width = 40; $icon.Height = 40
@@ -133,7 +135,7 @@ function Add-Dock($Canvas, $Palette) {
         [void]$Canvas.Children.Add($icon)
         $x += 48
     }
-    foreach ($group in @(@(0xE892, 0xE768, 0xE893), @(0xE701, 0xE767, 0xE83F))) {
+    foreach ($group in @(@(0xE892, 0xE768, 0xE893), @(0xE70E, 0xE701, 0xE767, 0xE83F))) {
         Add-Box $Canvas $x ($top + 16) 1 30 $Palette.Border
         $x += 9
         foreach ($code in $group) {
