@@ -1,5 +1,5 @@
-# Dock proprio (WPF) no lugar da barra do Windows: apps fixos, apps abertos em tempo real,
-# midia, rede, volume, bateria e relogio. Deixa a barra do Windows invisivel enquanto roda.
+# Dock proprio (WPF) no lugar da barra do Windows, um em cada monitor: apps fixos, apps abertos em
+# tempo real, midia, rede, volume, bateria e relogio. Deixa a barra do Windows invisivel enquanto roda.
 # Dados em dock\dock.json, ao lado deste script (gerado pelo theme.ps1).
 # Para: theme.ps1 -Revert (sinaliza o evento abaixo e a barra volta).
 param([string]$DataDir = $PSScriptRoot)
@@ -9,7 +9,6 @@ $created = $false
 $stop = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, 'win-setup-leve-taskbar-stop', [ref]$created)
 if (-not $created) { return }   # ja tem um rodando
 
-Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 Add-Type @'
 using System;
 using System.Collections.Generic;
@@ -19,6 +18,7 @@ using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 
 public class WinInfo { public IntPtr Handle; public string Exe; public string AppId; public string Title; public string Class; }
+public class ScreenInfo { public string Name; public IntPtr Handle; public int L, T, R, B; }
 
 [StructLayout(LayoutKind.Sequential, Pack = 4)] struct PKEY { public Guid id; public int pid; }
 [StructLayout(LayoutKind.Sequential)] struct PROPVARIANT { public ushort vt, r1, r2, r3; public IntPtr p, p2; }
@@ -43,7 +43,13 @@ public static class Shell {
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct MONITORINFO { public int Size; public RECT Area, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; }
+    delegate bool MonitorProc(IntPtr monitor, IntPtr dc, IntPtr area, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorProc p, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
@@ -68,7 +74,27 @@ public static class Shell {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr p, ref int size, StringBuilder id);
 
     const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
-    const int WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
+    const int WS_EX_TOPMOST = 0x8, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
+
+    // cada monitor pode ter uma escala; sem isto o dock ficaria borrado nos que diferem do principal. Antes de carregar o WPF.
+    public static void PerMonitorScale() { SetProcessDpiAwarenessContext((IntPtr)(-4)); }
+
+    public static ScreenInfo[] Screens() {
+        var list = new List<ScreenInfo>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, dc, area, l) => {
+            var i = new MONITORINFO(); i.Size = Marshal.SizeOf(i);
+            if (GetMonitorInfo(m, ref i)) list.Add(new ScreenInfo { Name = i.Name, Handle = m, L = i.Area.L, T = i.Area.T, R = i.Area.R, B = i.Area.B });
+            return true;
+        }, IntPtr.Zero);
+        return list.ToArray();
+    }
+
+    // no meio da borda de baixo do monitor
+    public static void Place(IntPtr h, ScreenInfo s) {
+        RECT r; if (!GetWindowRect(h, out r)) return;
+        int left = s.L + (s.R - s.L - (r.R - r.L)) / 2, top = s.B - (r.B - r.T);
+        if (r.L != left || r.T != top) SetWindowPos(h, IntPtr.Zero, left, top, 0, 0, 0x15);
+    }
 
     [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object acc);
 
@@ -146,6 +172,13 @@ public static class Shell {
     }
 
     public static void Activate(IntPtr h) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); }
+    // Iniciar ou pesquisa em uso neste monitor
+    public static bool StartOpen(ScreenInfo s) {
+        IntPtr h = GetForegroundWindow(); int cloaked = 0;
+        if (Class(h) != "Windows.UI.Core.CoreWindow" || MonitorFromWindow(h, 2) != s.Handle) return false;
+        DwmGetWindowAttribute(h, 14, out cloaked, 4);
+        return cloaked == 0;
+    }
     public static void Focus(IntPtr h) { SetForegroundWindow(h); }
     public static IntPtr LoadIcon(string file, int index, int size) {
         var icons = new IntPtr[1];
@@ -163,26 +196,39 @@ public static class Shell {
     // janelinha dos icones ocultos e a area da barra onde fica a setinha original
     static IntPtr TrayWindow() { return FindWindowEx(IntPtr.Zero, IntPtr.Zero, "TopLevelWindowForOverflowXamlIsland", null); }
     public static bool TrayOpen() { return IsWindowVisible(TrayWindow()); }
-    public static IntPtr TrayButtons() { return FindWindowEx(FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null), IntPtr.Zero, "Windows.UI.Composition.DesktopWindowContentBridge", null); }
+    static IntPtr Buttons(IntPtr bar) { return FindWindowEx(bar, IntPtr.Zero, "Windows.UI.Composition.DesktopWindowContentBridge", null); }
+    public static IntPtr TrayButtons() { return Buttons(FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null)); }
+    // area dos botoes da barra que o Windows poe nos outros monitores; zero no principal
+    public static IntPtr SecondaryButtons(ScreenInfo s) {
+        IntPtr bar = IntPtr.Zero;
+        while ((bar = FindWindowEx(IntPtr.Zero, bar, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) if (MonitorFromWindow(bar, 2) == s.Handle) return Buttons(bar);
+        return IntPtr.Zero;
+    }
     // o Windows abre no canto original: fica transparente ate chegar no lugar, para nao dar para ver o pulo
     public static void TrayHidden(bool hidden) { Transparent(TrayWindow(), hidden); }
     // centraliza em X, logo acima do dock; true quando ja esta la
-    public static bool PlaceTray(IntPtr dock, int x) {
+    public static bool PlaceTray(IntPtr dock, int x, ScreenInfo s) {
         IntPtr h = TrayWindow(); RECT r, d;
         if (!GetWindowRect(h, out r) || !GetWindowRect(dock, out d)) return true;
-        int width = r.R - r.L, left = Math.Max(0, Math.Min(x - width / 2, GetSystemMetrics(0) - width)), top = d.T + (d.B - d.T) / 4 - (r.B - r.T);
+        int width = r.R - r.L, height = r.B - r.T;
+        // noutro monitor o conteudo segue a escala de la, mas a janela nao: sem ajustar, ele sai cortado
+        IntPtr from = MonitorFromWindow(h, 2); uint was, now, y;
+        if (from != s.Handle && GetDpiForMonitor(from, 0, out was, out y) == 0 && GetDpiForMonitor(s.Handle, 0, out now, out y) == 0) {
+            width = (int)(width * now / was); height = (int)(height * now / was);
+        }
+        int left = Math.Max(s.L, Math.Min(x - width / 2, s.R - width)), top = d.T + (d.B - d.T) / 4 - height;
         if (r.L == left && r.T == top) return true;
-        SetWindowPos(h, IntPtr.Zero, left, top, 0, 0, 0x15);   // so move: sem tamanho, ordem nem foco
+        SetWindowPos(h, IntPtr.Zero, left, top, width, height, 0x14);   // sem mexer na ordem nem no foco
         return false;
     }
 
-    // ao fechar, o Windows poe o foco na setinha da barra invisivel, que entao mostra o nome dela no canto original;
+    static bool IsTaskbar(IntPtr h) { string cls = Class(h); return cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd"; }
+    // ao fechar, o Windows poe o foco no botao da barra invisivel (a setinha entao mostra o nome dela no canto original);
     // devolve o foco para a janela de antes (ou para o dock, se ela nao existe mais)
     public static bool LeaveTaskbar(IntPtr back, IntPtr dock) {
-        IntPtr bar = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null);
-        if (GetForegroundWindow() != bar) return false;
+        if (!IsTaskbar(GetForegroundWindow())) return false;
         mouse_event(0, 0, 0, 0, UIntPtr.Zero);   // evento vazio: sem ele o Windows recusa a troca quando ela fecha com Esc
-        if (back == IntPtr.Zero || back == bar || !IsWindowVisible(back) || !SetForegroundWindow(back)) SetForegroundWindow(dock);
+        if (back == IntPtr.Zero || IsTaskbar(back) || !IsWindowVisible(back) || !SetForegroundWindow(back)) SetForegroundWindow(dock);
         return true;
     }
 
@@ -192,19 +238,30 @@ public static class Shell {
         return GetCursorPos(out p) && GetWindowRect(h, out r) && p.X >= r.L && p.X < r.R && p.Y >= r.T + (r.B - r.T) / 6 && p.Y < r.B;
     }
 
-    // borda de baixo do monitor principal
-    public static bool MouseAtBottom() {
-        POINT p; int height = GetSystemMetrics(1);
-        return GetCursorPos(out p) && p.X >= 0 && p.X < GetSystemMetrics(0) && p.Y >= height - 2 && p.Y < height;
+    public static bool MouseAtBottom(ScreenInfo s) {
+        POINT p;
+        return GetCursorPos(out p) && p.X >= s.L && p.X < s.R && p.Y >= s.B - 2 && p.Y < s.B;
     }
 
-    // jogo ou video em tela cheia: cobre o monitor principal e nao tem barra de titulo
-    public static bool Fullscreen() {
-        IntPtr h = GetForegroundWindow();
-        string cls = Class(h);
-        if (cls == "Progman" || cls == "WorkerW" || cls == "Windows.UI.Core.CoreWindow" || cls.StartsWith("Xaml")) return false;
-        RECT r; if (!GetWindowRect(h, out r)) return false;
-        return r.L <= 0 && r.T <= 0 && r.R >= GetSystemMetrics(0) && r.B >= GetSystemMetrics(1) && (GetWindowLong(h, GWL_STYLE) & 0x00C00000) != 0x00C00000;
+    // cobre o monitor inteiro e nao tem barra de titulo
+    static bool Covers(IntPtr h, ScreenInfo s) {
+        RECT r;
+        return GetWindowRect(h, out r) && r.L <= s.L && r.T <= s.T && r.R >= s.R && r.B >= s.B && (GetWindowLong(h, GWL_STYLE) & 0x00C00000) != 0x00C00000;
+    }
+
+    // jogo ou video em tela cheia neste monitor, mesmo com o foco em outro. windows: a lista de List(), da frente para o fundo
+    public static bool Fullscreen(ScreenInfo s, WinInfo[] windows) {
+        IntPtr front = GetForegroundWindow();
+        string cls = Class(front);
+        if (cls != "Progman" && cls != "WorkerW" && !IsTaskbar(front) && MonitorFromWindow(front, 2) == s.Handle)
+            return cls != "Windows.UI.Core.CoreWindow" && !cls.StartsWith("Xaml") && Covers(front, s);
+        foreach (var w in windows) {
+            int ex = GetWindowLong(w.Handle, GWL_EXSTYLE);
+            if (IsIconic(w.Handle) || (ex & WS_EX_TRANSPARENT) != 0 || MonitorFromWindow(w.Handle, 2) != s.Handle) continue;
+            if (Covers(w.Handle, s)) return true;
+            if ((ex & WS_EX_TOPMOST) == 0) return false;   // janelinha sempre visivel (ex.: video flutuante) nao conta
+        }
+        return false;
     }
 
     // devolve ao Windows a memoria usada so para iniciar; o que ainda for preciso volta sozinho
@@ -439,6 +496,9 @@ public static class JumpList {
     }
 }
 '@
+[Shell]::PerMonitorScale()
+[AppContext]::SetSwitch('Switch.System.Windows.DoNotScaleForDpiChanges', $false)
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # Solta o console: se sobrar uma janela de terminal, fechar ela mataria o dock
 # sem passar pelo finally (a barra do Windows ficaria invisivel).
@@ -465,7 +525,7 @@ $border = New-Brush $data.Palette.Border
 $accent = New-Brush $data.Palette.Accent
 $text = New-Brush $data.Palette.Text
 
-$window = [Windows.Markup.XamlReader]::Parse(@'
+$windowXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="win-setup-leve dock" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
@@ -476,11 +536,13 @@ $window = [Windows.Markup.XamlReader]::Parse(@'
     <StackPanel x:Name="Items" Orientation="Horizontal" Margin="10,0" Height="62" VerticalAlignment="Bottom"/>
   </Grid>
 </Window>
-'@)
-$back = $window.FindName('Back')
-$back.Background = $panel
-$back.BorderBrush = $border
-$items = $window.FindName('Items')
+'@
+# um por monitor; todos mostram os mesmos apps, na mesma ordem
+$script:docks = @()
+function Get-Dock($Element) {
+    $window = [Windows.Window]::GetWindow($Element)
+    foreach ($dock in $script:docks) { if ($dock.Window -eq $window) { return $dock } }
+}
 
 function New-Duration([int]$Ms) { New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($Ms)) }
 function Start-Animation($Target, $Property, [double]$To, [int]$Ms = 120) {
@@ -504,7 +566,7 @@ function Add-Hover($Element, [double]$Factor) {
 
 function Start-Target([string]$Target) { try { Start-Process $Target } catch { Write-Fault $_ } }
 
-function New-Glyph([int]$Code, [string]$Tip, [scriptblock]$Click, $Parent = $items) {
+function New-Glyph($Parent, [int]$Code, [string]$Tip, [scriptblock]$Click) {
     $block = New-Object Windows.Controls.TextBlock
     $block.Text = [string][char]$Code
     $block.FontFamily = 'Segoe MDL2 Assets'; $block.FontSize = 16; $block.Foreground = $text
@@ -519,36 +581,78 @@ function New-Glyph([int]$Code, [string]$Tip, [scriptblock]$Click, $Parent = $ite
 }
 
 # ---------- Iniciar e pesquisa ----------
-$start = New-Object Windows.Controls.Border
-$start.Width = 40; $start.Height = 40; $start.CornerRadius = 9; $start.Background = $accent
-$start.Margin = '2,0,6,0'; $start.ToolTip = 'Iniciar'; $start.Cursor = 'Hand'
-$squares = New-Object Windows.Controls.Primitives.UniformGrid
-$squares.Rows = 2; $squares.Columns = 2; $squares.Width = 18; $squares.Height = 18
-foreach ($n in 1..4) {
-    $sq = New-Object Windows.Shapes.Rectangle
-    $sq.Width = 8; $sq.Height = 8; $sq.Fill = $panel
-    [void]$squares.Children.Add($sq)
+# botoes da barra invisivel do Windows
+function Find-BarButton($Area, $Property, [string]$Value) {
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    $wanted = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::"$($Property)Property", $Value)
+    [Windows.Automation.AutomationElement]::FromHandle($Area).FindAll([Windows.Automation.TreeScope]::Descendants, $wanted)
 }
-$start.Child = $squares
-Add-Hover $start 1.15
-$start.Add_MouseLeftButtonUp({ [Shell]::Key(0x5B) })
-[void]$items.Children.Add($start)
-# a busca do proprio Windows (Win+S): apps, arquivos e configuracoes, sem gastar memoria a mais
-$search = New-Glyph 0xE721 'Pesquisar apps e arquivos' { [Shell]::Combo(0x5B, 0x53) }
-$search.Margin = '0,0,4,0'
+
+# a tecla Windows abre sempre no monitor principal; nos outros, aciona o botao da barra de la.
+# a busca do proprio Windows (Win+S: apps, arquivos e configuracoes, sem gastar memoria a mais) abre onde o Iniciar estiver
+function Open-Start($Dock, [bool]$Search) {
+    $area = [Shell]::SecondaryButtons($Dock.Screen)
+    $button = if ($area -ne [IntPtr]::Zero) { Find-BarButton $area AutomationId 'StartButton' | Select-Object -First 1 }
+    if (-not $button) { if ($Search) { [Shell]::Combo(0x5B, 0x53) } else { [Shell]::Key(0x5B) }; return }
+    $closeTimer.Stop()
+    $open = [Shell]::StartOpen($Dock.Screen)
+    if (-not $open) { $script:barFront = [Shell]::GetForegroundWindow() }
+    $script:barDock = $Dock
+    $script:startSearch = $Search
+    $script:startTries = 0
+    # com um jogo em foco, o Windows nega o foco ao Iniciar e ele fica preso, invisivel; ao dock, que acabou de ser clicado, nao nega
+    if (-not $open) { [Shell]::Focus($Dock.Handle) }
+    # com ele ja aberto, o botao fecha; a pesquisa so troca o que ele mostra
+    if (-not ($open -and $Search)) { $button.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
+    $startTimer.Start()
+}
+$startTimer = New-Object Windows.Threading.DispatcherTimer
+$startTimer.Interval = [TimeSpan]::FromMilliseconds(50)
+$startTimer.Add_Tick({
+    $script:startTries++
+    if (-not [Shell]::StartOpen($script:barDock.Screen) -and $script:startTries -lt 20) { return }
+    $startTimer.Stop()
+    if ($script:startSearch) { [Shell]::Combo(0x5B, 0x53) }
+    $script:closedTicks = -4   # folga para a troca do Iniciar pela busca
+    $closeTimer.Start()
+})
+
+function Add-Start($Parent) {
+    $start = New-Object Windows.Controls.Border
+    $start.Width = 40; $start.Height = 40; $start.CornerRadius = 9; $start.Background = $accent
+    $start.Margin = '2,0,6,0'; $start.ToolTip = 'Iniciar'; $start.Cursor = 'Hand'
+    $squares = New-Object Windows.Controls.Primitives.UniformGrid
+    $squares.Rows = 2; $squares.Columns = 2; $squares.Width = 18; $squares.Height = 18
+    foreach ($n in 1..4) {
+        $sq = New-Object Windows.Shapes.Rectangle
+        $sq.Width = 8; $sq.Height = 8; $sq.Fill = $panel
+        [void]$squares.Children.Add($sq)
+    }
+    $start.Child = $squares
+    Add-Hover $start 1.15
+    $start.Add_MouseLeftButtonUp({ param($s) try { Open-Start (Get-Dock $s) $false } catch { Write-Fault $_ } })
+    [void]$Parent.Children.Add($start)
+    $search = New-Glyph $Parent 0xE721 'Pesquisar apps e arquivos' { param($s) try { Open-Start (Get-Dock $s) $true } catch { Write-Fault $_ } }
+    $search.Margin = '0,0,4,0'
+}
 
 # ---------- Apps ----------
-# cada entrada: fixo ou aberto, com as janelas dele agora
+# cada entrada: fixo ou aberto, com as janelas dele agora e o desenho dele em cada dock
 function New-Entry($Key, [string]$Name, [string]$Target, $Icon, $App) {
+    [PSCustomObject]@{ Key = $Key; Name = $Name; Target = $Target; App = $App; Icon = $Icon; Cells = @{}; Windows = @() }
+}
+
+$CellWidth = 48
+function New-Cell($Entry) {
     $cell = New-Object Windows.Controls.Grid
-    $cell.Width = 48; $cell.Height = 62; $cell.ToolTip = $Name; $cell.Cursor = 'Hand'
+    $cell.Width = $CellWidth; $cell.Height = 62; $cell.ToolTip = $Entry.Name; $cell.Cursor = 'Hand'
     $cell.Background = [Windows.Media.Brushes]::Transparent
     $image = New-Object Windows.Controls.Image
-    $image.Width = 40; $image.Height = 40; $image.Source = $Icon
+    $image.Width = 40; $image.Height = 40; $image.Source = $Entry.Icon
     [Windows.Media.RenderOptions]::SetBitmapScalingMode($image, 'HighQuality')
     Add-Hover $image 1.3
     # o zoom segue o mouse na celula inteira, nao so em cima do desenho
-    $cell.Tag = $Key
+    $cell.Tag = $Entry.Key
     $cell.Resources['image'] = $image
     $cell.Add_MouseEnter({ param($s) $t = $s.Resources['image'].RenderTransform
         Start-Animation $t ([Windows.Media.ScaleTransform]::ScaleXProperty) 1.3
@@ -559,15 +663,44 @@ function New-Entry($Key, [string]$Name, [string]$Target, $Icon, $App) {
     $dot = New-Object Windows.Shapes.Rectangle
     $dot.Height = 3; $dot.Width = 6; $dot.RadiusX = 1.5; $dot.RadiusY = 1.5; $dot.Fill = $accent
     $dot.VerticalAlignment = 'Bottom'; $dot.Margin = '0,0,0,4'; $dot.Visibility = 'Hidden'
+    $cell.Resources['dot'] = $dot
     [void]$cell.Children.Add($image)
     [void]$cell.Children.Add($dot)
 
-    $cell.Add_MouseLeftButtonUp({ param($s) try { Invoke-Entry $script:entries[$s.Tag] } catch { Write-Fault $_ } })
+    # clique abre; segurar e mover muda de lugar
+    $cell.Add_MouseLeftButtonDown({ param($s, $e) try { Start-Press $s $e } catch { Write-Fault $_ } })
+    $cell.Add_MouseMove({ param($s, $e) if ($script:drag) { try { Move-Drag $e.GetPosition($script:drag.Dock.Items).X } catch { Write-Fault $_ } } })
+    $cell.Add_MouseLeftButtonUp({ param($s, $e) try { if (-not (Stop-Drag) -and $s.InputHitTest($e.GetPosition($s))) { Invoke-Entry $script:entries[$s.Tag] } } catch { Write-Fault $_ } })
+    $cell.Add_LostMouseCapture({ if ($script:drag) { Undo-Drag } })
     $cell.Add_MouseDown({ param($s, $e) if ($e.ChangedButton -eq 'Middle') { Start-Target $script:entries[$s.Tag].Target } })
 
-    $cell.Add_MouseRightButtonUp({ param($s, $e) $e.Handled = $true; try { Open-EntryMenu $script:entries[$s.Tag] } catch { Write-Fault $_ } })
+    $cell.Add_MouseRightButtonUp({ param($s, $e) $e.Handled = $true; try { Open-EntryMenu $script:entries[$s.Tag] $s } catch { Write-Fault $_ } })
+    if (-not $Entry.App) {   # entra abrindo espaco
+        $cell.Width = 0
+        Start-Animation $cell ([Windows.FrameworkElement]::WidthProperty) $CellWidth 180
+    }
+    $cell
+}
 
-    [PSCustomObject]@{ Key = $Key; Name = $Name; Target = $Target; App = $App; Cell = $cell; Dot = $dot; Windows = @() }
+# poe os filhos na ordem pedida mexendo so no que mudou: tirar e por tudo faria os icones piscarem
+function Set-Children($Parent, [object[]]$Cells) {
+    foreach ($cell in @($Parent.Children)) { if ($Cells -notcontains $cell) { $Parent.Children.Remove($cell) } }
+    for ($i = 0; $i -lt $Cells.Count; $i++) {
+        if ($i -lt $Parent.Children.Count -and $Parent.Children[$i] -eq $Cells[$i]) { continue }
+        if ($Cells[$i].Parent) { $Cells[$i].Parent.Children.Remove($Cells[$i]) }
+        $Parent.Children.Insert($i, $Cells[$i])
+    }
+}
+
+# leva a ordem de $script:pinned e $script:loose para todos os docks
+function Update-Order {
+    foreach ($dock in $script:docks) {
+        $name = $dock.Screen.Name
+        foreach ($entry in @($script:pinned) + @($script:loose)) { if (-not $entry.Cells[$name]) { $entry.Cells[$name] = New-Cell $entry } }
+        Set-Children $dock.Pins @($script:pinned | ForEach-Object { $_.Cells[$name] })
+        Set-Children $dock.Others @($script:loose | ForEach-Object { $_.Cells[$name] })
+        $dock.Separator.Visibility = if (@($script:loose).Count) { 'Visible' } else { 'Collapsed' }
+    }
 }
 
 function Invoke-Entry($Entry) {
@@ -579,6 +712,92 @@ function Invoke-Entry($Entry) {
     if ($index -lt 0) { [Shell]::Activate($open[0].Handle) }
     elseif ($open.Count -eq 1) { [Shell]::Minimize($front) }
     else { [Shell]::Activate($open[$open.Count - 1].Handle) }   # alterna entre as janelas
+}
+
+# ---------- Arrastar para mudar a ordem ----------
+# durante o arrasto so o desenho anda (os vizinhos abrem espaco); a ordem muda ao soltar.
+# um app aberto solto no meio dos fixos passa a ser fixo ali
+$script:drag = $null
+
+function Start-Press($Cell, $Mouse) {
+    $dock = Get-Dock $Cell
+    $script:drag = @{ Dock = $dock; Cell = $Cell; Entry = $script:entries[$Cell.Tag]; X = $Mouse.GetPosition($dock.Items).X; Moving = $false }
+    [void]$Cell.CaptureMouse()
+}
+
+function Get-Left($Element, $Dock) { $Element.TranslatePoint((New-Object Windows.Point 0, 0), $Dock.Items).X }
+
+function Move-Drag([double]$X) {
+    $d = $script:drag
+    $delta = $X - $d.X
+    if (-not $d.Moving) {
+        if ([math]::Abs($delta) -lt 6) { return }   # clique com a mao tremida
+        $d.Moving = $true
+        $d.Row = @($d.Dock.Pins.Children) + $d.Dock.Separator + @($d.Dock.Others.Children)
+        $d.Lefts = @($d.Row | ForEach-Object { Get-Left $_ $d.Dock })
+        $d.From = [array]::IndexOf($d.Row, $d.Cell)
+        $d.To = $d.From
+        # os fixos ficam entre os fixos
+        $d.Last = if ($d.Entry.App) { $d.Dock.Pins.Children.Count - 1 } else { $d.Row.Count - 1 }
+        foreach ($element in $d.Row) { $element.RenderTransform = New-Object Windows.Media.TranslateTransform }
+        [Windows.Controls.Panel]::SetZIndex($d.Cell, 1)
+    }
+    $left = [math]::Max($d.Lefts[0], [math]::Min($d.Lefts[$d.From] + $delta, $d.Lefts[$d.Last]))
+    $d.Cell.RenderTransform.X = $left - $d.Lefts[$d.From]
+    # troca de lugar ao passar da metade do vizinho
+    $to = $d.From
+    for ($i = 0; $i -le $d.Last; $i++) {
+        $middle = $d.Lefts[$i] + $d.Row[$i].ActualWidth / 2
+        if ($i -lt $d.From -and $left -lt $middle) { $to-- }
+        elseif ($i -gt $d.From -and $left + $CellWidth -gt $middle) { $to++ }
+    }
+    if ($to -eq $d.To) { return }
+    $d.To = $to
+    for ($i = 0; $i -lt $d.Row.Count; $i++) {
+        if ($i -eq $d.From) { continue }
+        $shift = if ($i -gt $d.From -and $i -le $to) { -$CellWidth } elseif ($i -lt $d.From -and $i -ge $to) { $CellWidth } else { 0 }
+        Start-Animation $d.Row[$i].RenderTransform ([Windows.Media.TranslateTransform]::XProperty) $shift
+    }
+}
+
+function Clear-Drag($Drag) {
+    $script:drag = $null
+    $Drag.Cell.ReleaseMouseCapture()
+    if (-not $Drag.Moving) { return }
+    foreach ($element in $Drag.Row) { $element.ClearValue([Windows.UIElement]::RenderTransformProperty) }
+    $Drag.Cell.ClearValue([Windows.Controls.Panel]::ZIndexProperty)
+}
+
+# perdeu o mouse no meio do caminho: tudo volta para o lugar
+function Undo-Drag { Clear-Drag $script:drag }
+
+# $true se era um arrasto; $false se foi so um clique
+function Stop-Drag {
+    $d = $script:drag
+    if (-not $d) { return $false }
+    $seen = Get-Left $d.Cell $d.Dock
+    Clear-Drag $d
+    if (-not $d.Moving) { return $false }
+    if ($d.To -ne $d.From) { Move-Entry $d.Entry $d.To }
+    # termina de deslizar ate o lugar novo
+    $d.Dock.Items.UpdateLayout()
+    $slideIn = New-Object Windows.Media.TranslateTransform ($seen - (Get-Left $d.Cell $d.Dock)), 0
+    $d.Cell.RenderTransform = $slideIn
+    Start-Animation $slideIn ([Windows.Media.TranslateTransform]::XProperty) 0
+    return $true
+}
+
+# $To conta os fixos, o separador e os abertos, nesta ordem
+function Move-Entry($Entry, [int]$To) {
+    $row = New-Object Collections.Generic.List[object]
+    foreach ($e in @($script:pinned) + '|' + @($script:loose)) { if ($e -ne $Entry) { $row.Add($e) } }
+    $row.Insert($To, $Entry)
+    $middle = $row.IndexOf('|')
+    $script:pinned = @($row.GetRange(0, $middle))
+    $script:loose = @($row.GetRange($middle + 1, $row.Count - $middle - 1))
+    if ($To -lt $middle) { Set-PinApp $Entry }
+    Update-Order
+    if ($Entry.App) { Save-Pins }
 }
 
 function Get-Icon([string]$File, [int]$Width = 0) {
@@ -651,21 +870,21 @@ $menuLook.Add('Line', $border)
 $menuLook.Add('Accent', $accent)
 $menuLook.Add('Text', $text)
 
-function New-Menu($Owner) {
+function New-Menu($Dock, $Owner) {
     $menu = New-Object Windows.Controls.ContextMenu
     $menu.Resources = $menuLook
     $menu.Style = $menuLook['Menu']
-    $menu.MaxHeight = [Windows.SystemParameters]::PrimaryScreenHeight - 100
+    $menu.MaxHeight = ($Dock.Screen.B - $Dock.Screen.T) / [Windows.Media.VisualTreeHelper]::GetDpi($Dock.Window).DpiScaleY - 100
     $menu.PlacementTarget = $Owner
     $menu.Placement = 'Top'
     $menu.HorizontalOffset = ($Owner.ActualWidth - $menu.Width) / 2
     $menu
 }
 
-function Show-Menu($Menu) {
+function Show-Menu($Dock, $Menu) {
     # o dock nunca fica em foco, mas sem foco o menu nao percebe o clique fora dele; depois de aberto seria tarde: ele fecharia
-    [Shell]::Focus($script:handle)
-    $script:openMenu = $Menu
+    [Shell]::Focus($Dock.Handle)
+    $Dock.Menu = $Menu
     $Menu.IsOpen = $true
 }
 
@@ -724,8 +943,9 @@ function Get-AppIds($Entry) {
     $exe
 }
 
-function Open-EntryMenu($Entry) {
-    $menu = New-Menu $Entry.Cell
+function Open-EntryMenu($Entry, $Cell) {
+    $dock = Get-Dock $Cell
+    $menu = New-Menu $dock $Cell
     $jumps = @()
     try {
         foreach ($id in @(Get-AppIds $Entry | Select-Object -Unique)) {
@@ -741,14 +961,14 @@ function Open-EntryMenu($Entry) {
     }
     if ($jumps.Count) { $line = New-Object Windows.Controls.Separator; $line.Style = $menuLook['Line1']; [void]$menu.Items.Add($line) }
 
-    Add-MenuItem $menu $Entry.Name $Entry.Cell.Resources['image'].Source { param($e) Start-Target $e.Target } $Entry
+    Add-MenuItem $menu $Entry.Name $Entry.Icon { param($e) Start-Target $e.Target } $Entry
     if ($Entry.App) { Add-MenuItem $menu 'Desafixar do dock' 0xE77A { param($e) Remove-Pin $e } $Entry }
     else { Add-MenuItem $menu 'Fixar no dock' 0xE718 { param($e) Add-Pin $e } $Entry }
     $open = @($Entry.Windows).Count
     if ($open) {
         Add-MenuItem $menu $(if ($open -gt 1) { 'Fechar todas as janelas' } else { 'Fechar janela' }) 0xE8BB { param($e) foreach ($w in @($e.Windows)) { [Shell]::Close($w.Handle) } } $Entry
     }
-    Show-Menu $menu
+    Show-Menu $dock $menu
 }
 
 # ---------- Fixar e desafixar ----------
@@ -759,41 +979,39 @@ function Save-Pins {
     Write-DockData $dockDir $data.Palette
 }
 
-function Add-Pin($Entry) {
+function Set-PinApp($Entry) {
+    if ($Entry.App) { return }
     # com identificador, so ele decide quais janelas sao deste app (ex.: sites instalados pelo navegador ficam separados)
     $process = if ($Entry.Target -like 'shell:AppsFolder\*') { $null } else { Split-Path -Leaf $Entry.Target }
     $Entry.App = [PSCustomObject]@{ Name = $Entry.Name; Target = $Entry.Target; Process = $process }
-    $others.Children.Remove($Entry.Cell)
-    # a Lixeira continua por ultimo
+}
+
+function Add-Pin($Entry) {
+    # entra por ultimo; se a Lixeira estiver no fim, fica antes dela
     $last = $script:pinned | Select-Object -Last 1
-    if ($last -and $last.Target -eq 'shell:RecycleBinFolder') {
-        $items.Children.Insert($items.Children.IndexOf($last.Cell), $Entry.Cell)
-        $script:pinned = @($script:pinned | Where-Object { $_ -ne $last }) + $Entry + $last
-    } else {
-        $items.Children.Insert($items.Children.IndexOf($separator), $Entry.Cell)
-        $script:pinned = @($script:pinned) + $Entry
-    }
-    Save-Pins
+    $end = @($script:pinned).Count
+    if ($last -and $last.Target -eq 'shell:RecycleBinFolder') { $end-- }
+    Move-Entry $Entry $end
 }
 
 # se ainda houver janela aberta, o app volta sozinho para o grupo dos abertos
 function Remove-Pin($Entry) {
-    $items.Children.Remove($Entry.Cell)
     $script:entries.Remove($Entry.Key)
     $script:pinned = @($script:pinned | Where-Object { $_ -ne $Entry })
+    Update-Order
     Save-Pins
 }
 
 function Import-Pins {
-    foreach ($entry in @($script:pinned)) { $items.Children.Remove($entry.Cell); $script:entries.Remove($entry.Key) }
+    foreach ($entry in @($script:pinned)) { $script:entries.Remove($entry.Key) }
     $script:pinned = @()
     $apps = (Get-Content -LiteralPath (Join-Path $dockDir 'dock.json') -Raw -Encoding UTF8 | ConvertFrom-Json).Apps
     foreach ($app in $apps) {
         $entry = New-Entry "pin:$($app.Target)" $app.Name $app.Target (Get-Icon (Join-Path $dockDir $app.Icon)) $app
         $script:entries[$entry.Key] = $entry
         $script:pinned += $entry
-        $items.Children.Insert($items.Children.IndexOf($separator), $entry.Cell)
     }
+    Update-Order
 }
 
 function Restore-Pins {
@@ -804,15 +1022,8 @@ function Restore-Pins {
 
 $script:entries = @{}
 $script:pinned = @()
-
-# os abertos que nao sao fixos entram aqui
-$separator = New-Separator
-$separator.Visibility = 'Collapsed'
-[void]$items.Children.Add($separator)
-Import-Pins   # entram antes do separador
-$others = New-Object Windows.Controls.StackPanel
-$others.Orientation = 'Horizontal'
-[void]$items.Children.Add($others)
+$script:loose = @()   # abertos que nao sao fixos
+Import-Pins
 
 # ---------- Voz do Discord ----------
 # so aparece durante uma chamada; aperta os botoes do proprio Discord (nao usa conta nem token)
@@ -866,40 +1077,33 @@ $worker = {
     }
 }
 
-$voicePanel = New-Object Windows.Controls.StackPanel
-$voicePanel.Orientation = 'Horizontal'; $voicePanel.Visibility = 'Collapsed'
-[void]$items.Children.Add($voicePanel)
-[void]$voicePanel.Children.Add((New-Separator))
-$micButton = New-Glyph 0xE720 'Silenciar no Discord' { $script:discord.Commands.Enqueue('mute') } $voicePanel
-$deafButton = New-Glyph 0xE7F6 "Desativar $([char]0x00E1)udio no Discord" { $script:discord.Commands.Enqueue('deafen') } $voicePanel
-$leaveButton = New-Glyph 0xE717 'Sair da chamada' { $script:discord.Commands.Enqueue('leave') } $voicePanel
 $red = New-Brush '255,69,58'
-$leaveButton.Child.Foreground = $red
-
-function Update-Voice {
-    $voicePanel.Visibility = if ($script:discord.InCall) { 'Visible' } else { 'Collapsed' }
-    $micButton.Child.Foreground = if ($script:discord.Muted) { $red } else { $text }
-    $deafButton.Child.Foreground = if ($script:discord.Deaf) { $red } else { $text }
-    $micButton.ToolTip = if ($script:discord.Muted) { 'Voltar a falar no Discord' } else { 'Silenciar no Discord' }
+function Add-Voice($Dock) {
+    $voice = New-Object Windows.Controls.StackPanel
+    $voice.Orientation = 'Horizontal'; $voice.Visibility = 'Collapsed'
+    [void]$Dock.Items.Children.Add($voice)
+    [void]$voice.Children.Add((New-Separator))
+    $Dock.Voice = $voice
+    $Dock.Mic = New-Glyph $voice 0xE720 'Silenciar no Discord' { $script:discord.Commands.Enqueue('mute') }
+    $Dock.Deaf = New-Glyph $voice 0xE7F6 "Desativar $([char]0x00E1)udio no Discord" { $script:discord.Commands.Enqueue('deafen') }
+    $leave = New-Glyph $voice 0xE717 'Sair da chamada' { $script:discord.Commands.Enqueue('leave') }
+    $leave.Child.Foreground = $red
 }
 
-# ---------- Midia, sistema e relogio ----------
-[void]$items.Children.Add((New-Separator))
-$null = New-Glyph 0xE892 'Anterior' { [Shell]::Key(0xB1) }
-$null = New-Glyph 0xE768 'Tocar / pausar' { [Shell]::Key(0xB3) }
-$null = New-Glyph 0xE893 "Pr$([char]0x00F3)xima" { [Shell]::Key(0xB0) }
-[void]$items.Children.Add((New-Separator))
+function Update-Voice($Dock) {
+    $Dock.Voice.Visibility = if ($script:discord.InCall) { 'Visible' } else { 'Collapsed' }
+    $Dock.Mic.Child.Foreground = if ($script:discord.Muted) { $red } else { $text }
+    $Dock.Deaf.Child.Foreground = if ($script:discord.Deaf) { $red } else { $text }
+    $Dock.Mic.ToolTip = if ($script:discord.Muted) { 'Voltar a falar no Discord' } else { 'Silenciar no Discord' }
+}
 
 # ---------- Icones ocultos ----------
 # aciona a setinha do proprio Windows, que continua na barra invisivel: icones, cliques e menus sao os originais
 function Get-TrayArrow {
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $area = [Shell]::TrayButtons()
     if ($area -eq [IntPtr]::Zero) { return }
-    $isButton = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ClassNameProperty, 'SystemTray.NormalButton')
     # nome em portugues ou ingles; sem icones ocultos, ela nao existe
-    [Windows.Automation.AutomationElement]::FromHandle($area).FindAll([Windows.Automation.TreeScope]::Descendants, $isButton) |
-        Where-Object { $_.Current.Name -match 'ocult|hidden|hide' } | Select-Object -First 1
+    Find-BarButton $area ClassName 'SystemTray.NormalButton' | Where-Object { $_.Current.Name -match 'ocult|hidden|hide' } | Select-Object -First 1
 }
 
 function Switch-Tray {
@@ -911,53 +1115,71 @@ function Switch-Tray {
 
 $placeTimer = New-Object Windows.Threading.DispatcherTimer ([Windows.Threading.DispatcherPriority]::Send)
 $placeTimer.Interval = [TimeSpan]::FromMilliseconds(10)
+# $true quando a janelinha ja esta aberta e no lugar
+function Move-Tray {
+    $dock = $script:barDock
+    if ($script:docks -notcontains $dock) { return $true }   # o monitor dela foi desligado
+    [Shell]::TrayOpen() -and [Shell]::PlaceTray($dock.Handle, $dock.Tray.PointToScreen((New-Object Windows.Point ($dock.Tray.ActualWidth / 2), 0)).X, $dock.Screen)
+}
 $placeTimer.Add_Tick({
     $script:placeTries++
-    $ready = [Shell]::TrayOpen() -and [Shell]::PlaceTray($script:handle, $trayButton.PointToScreen((New-Object Windows.Point ($trayButton.ActualWidth / 2), 0)).X)
-    if ($ready -or $script:placeTries -ge 100) { $placeTimer.Stop(); [Shell]::TrayHidden($false); $script:closedTicks = 0; $closeTimer.Start() }
+    # ao trocar de monitor ela muda de tamanho pouco depois: espera parar
+    $script:placed = if (Move-Tray) { $script:placed + 1 } else { 0 }
+    if ($script:placed -ge 4 -or $script:placeTries -ge 100) { $placeTimer.Stop(); [Shell]::TrayHidden($false); $script:closedTicks = 0; $closeTimer.Start() }
 })
 
-# so roda com a janelinha aberta: ao fechar, tira o foco da barra invisivel
+# so roda com a janelinha ou o Iniciar de outro monitor abertos: ao fechar, tira o foco da barra invisivel
 $closeTimer = New-Object Windows.Threading.DispatcherTimer
 $closeTimer.Interval = [TimeSpan]::FromMilliseconds(50)
 $closeTimer.Add_Tick({
-    if ([Shell]::TrayOpen()) { return }
+    if ([Shell]::TrayOpen()) { $null = Move-Tray; return }
+    if ([Shell]::StartOpen($script:barDock.Screen)) { return }
     $script:closedTicks++
-    if ([Shell]::LeaveTaskbar($script:trayFront, $script:handle) -or $script:closedTicks -ge 10) { $closeTimer.Stop() }
+    if ($script:closedTicks -gt 0 -and ([Shell]::LeaveTaskbar($script:barFront, $script:barDock.Handle) -or $script:closedTicks -ge 10)) { $closeTimer.Stop() }
 })
 
-$trayButton = New-Glyph 0xE70E "Mostrar $([char]0x00ED)cones ocultos" {
-    try {
-        if ($script:trayWasOpen) {
-            # o clique no dock pode ja ter fechado a janelinha
-            if ([Shell]::TrayOpen()) { Switch-Tray }
-            return
-        }
-        $closeTimer.Stop()
-        $script:trayFront = [Shell]::GetForegroundWindow()
-        [Shell]::TrayHidden($true)
-        $script:placeTries = 0
-        $placeTimer.Start()   # mostra de novo mesmo se algo falhar
-        Switch-Tray
-    } catch { Write-Fault $_ }
+function Open-Tray($Dock) {
+    if ($script:trayWasOpen) {
+        # o clique no dock pode ja ter fechado a janelinha
+        if ([Shell]::TrayOpen()) { Switch-Tray }
+        return
+    }
+    $closeTimer.Stop()
+    $script:barDock = $Dock
+    $script:barFront = [Shell]::GetForegroundWindow()
+    [Shell]::TrayHidden($true)
+    $script:placeTries = 0; $script:placed = 0
+    $placeTimer.Start()   # mostra de novo mesmo se algo falhar
+    Switch-Tray
 }
-$trayButton.Add_MouseLeftButtonDown({ $script:trayWasOpen = [Shell]::TrayOpen() })
 
-$null = New-Glyph 0xE701 'Rede' { Start-Target 'ms-settings:network' }
-$volume = New-Glyph 0xE767 'Volume (role a rodinha)' { Start-Target 'ms-settings:sound' }
-$volume.Add_MouseWheel({ param($s, $e) $vk = if ($e.Delta -gt 0) { 0xAF } else { 0xAE }; [Shell]::Key($vk); [Shell]::Key($vk) })
-$battery = New-Glyph 0xE83F 'Bateria' { Start-Target 'ms-settings:batterysaver' }
-[void]$items.Children.Add((New-Separator))
+# ---------- Midia, sistema e relogio ----------
+function Add-Controls($Dock) {
+    $items = $Dock.Items
+    [void]$items.Children.Add((New-Separator))
+    $null = New-Glyph $items 0xE892 'Anterior' { [Shell]::Key(0xB1) }
+    $null = New-Glyph $items 0xE768 'Tocar / pausar' { [Shell]::Key(0xB3) }
+    $null = New-Glyph $items 0xE893 "Pr$([char]0x00F3)xima" { [Shell]::Key(0xB0) }
+    [void]$items.Children.Add((New-Separator))
 
-$clock = New-Object Windows.Controls.StackPanel
-$clock.VerticalAlignment = 'Center'; $clock.Margin = '2,0,4,0'; $clock.MinWidth = 70
-$time = New-Object Windows.Controls.TextBlock
-$time.FontSize = 16; $time.FontWeight = 'Bold'; $time.Foreground = $text; $time.HorizontalAlignment = 'Right'
-$date = New-Object Windows.Controls.TextBlock
-$date.FontSize = 11.5; $date.Foreground = $accent; $date.HorizontalAlignment = 'Right'
-[void]$clock.Children.Add($time)
-[void]$clock.Children.Add($date)
-[void]$items.Children.Add($clock)
+    $Dock.Tray = New-Glyph $items 0xE70E "Mostrar $([char]0x00ED)cones ocultos" { param($s) try { Open-Tray (Get-Dock $s) } catch { Write-Fault $_ } }
+    $Dock.Tray.Add_MouseLeftButtonDown({ $script:trayWasOpen = [Shell]::TrayOpen() })
+    $null = New-Glyph $items 0xE701 'Rede' { Start-Target 'ms-settings:network' }
+    $volume = New-Glyph $items 0xE767 'Volume (role a rodinha)' { Start-Target 'ms-settings:sound' }
+    $volume.Add_MouseWheel({ param($s, $e) $vk = if ($e.Delta -gt 0) { 0xAF } else { 0xAE }; [Shell]::Key($vk); [Shell]::Key($vk) })
+    $Dock.Battery = New-Glyph $items 0xE83F 'Bateria' { Start-Target 'ms-settings:batterysaver' }
+    [void]$items.Children.Add((New-Separator))
+
+    $clock = New-Object Windows.Controls.StackPanel
+    $clock.VerticalAlignment = 'Center'; $clock.Margin = '2,0,4,0'; $clock.MinWidth = 70
+    $Dock.Time = New-Object Windows.Controls.TextBlock
+    $Dock.Time.FontSize = 16; $Dock.Time.FontWeight = 'Bold'; $Dock.Time.Foreground = $text; $Dock.Time.HorizontalAlignment = 'Right'
+    $Dock.Date = New-Object Windows.Controls.TextBlock
+    $Dock.Date.FontSize = 11.5; $Dock.Date.Foreground = $accent; $Dock.Date.HorizontalAlignment = 'Right'
+    [void]$clock.Children.Add($Dock.Time)
+    [void]$clock.Children.Add($Dock.Date)
+    [void]$items.Children.Add($clock)
+}
 
 # ---------- Atualizacao ----------
 function Test-Match($Window, $App) {
@@ -985,114 +1207,168 @@ function Add-Other([string]$Key, $Window) {
     }
     $entry = New-Entry $Key $name $target $icon $null
     $script:entries[$Key] = $entry
-    [void]$others.Children.Add($entry.Cell)
-    # entra abrindo espaco
-    $entry.Cell.Width = 0
-    Start-Animation $entry.Cell ([Windows.FrameworkElement]::WidthProperty) 48 180
-    $entry
+    $script:loose += $entry
 }
 
-function Update-Windows {
+function Update-Windows($Windows) {
     $found = @{}
-    foreach ($w in [Shell]::List()) {
+    $changed = $false
+    foreach ($w in $Windows) {
         $entry = $script:pinned | Where-Object { Test-Match $w $_.App } | Select-Object -First 1
         $key = if ($entry) { $entry.Key } elseif ($w.AppId) { "app:$($w.AppId)" } else { "exe:$($w.Exe)" }
         if (-not $found.ContainsKey($key)) { $found[$key] = New-Object Collections.Generic.List[object] }
         $found[$key].Add($w)
     }
     foreach ($key in @($found.Keys)) {
-        if (-not $script:entries.ContainsKey($key)) { $null = Add-Other $key $found[$key][0] }
+        if (-not $script:entries.ContainsKey($key)) { Add-Other $key $found[$key][0]; $changed = $true }
     }
     $front = [Shell]::GetForegroundWindow()
     foreach ($entry in @($script:entries.Values)) {
         # ordem fixa pelo identificador, para alternar sempre na mesma sequencia
         $list = @(if ($found.ContainsKey($entry.Key)) { $found[$entry.Key] | Sort-Object { $_.Handle.ToInt64() } })
         if (-not $list.Count -and -not $entry.App) {
-            $others.Children.Remove($entry.Cell)
+            $script:loose = @($script:loose | Where-Object { $_ -ne $entry })
             $script:entries.Remove($entry.Key)
+            $changed = $true
             continue
         }
         # a janela em uso vai para a frente da lista
         $active = @($list | Where-Object { $_.Handle -eq $front })
         if ($active.Count) { $list = @($active) + @($list | Where-Object { $_.Handle -ne $front }) }
         $entry.Windows = $list
-        $entry.Dot.Visibility = if ($list.Count) { 'Visible' } else { 'Hidden' }
-        $entry.Dot.Width = if ($active.Count) { 16 } else { 6 }
+        foreach ($cell in $entry.Cells.Values) {
+            $dot = $cell.Resources['dot']
+            $dot.Visibility = if ($list.Count) { 'Visible' } else { 'Hidden' }
+            $dot.Width = if ($active.Count) { 16 } else { 6 }
+        }
     }
-    $separator.Visibility = if ($others.Children.Count) { 'Visible' } else { 'Collapsed' }
+    if ($changed) { Update-Order }
 }
 
-function Update-Status {
+function Update-Status($Dock) {
     $now = Get-Date
-    $time.Text = $now.ToString('HH:mm')
-    $date.Text = $now.ToString('dd/MM/yyyy')
+    $Dock.Time.Text = $now.ToString('HH:mm')
+    $Dock.Date.Text = $now.ToString('dd/MM/yyyy')
     $level = [Windows.Forms.SystemInformation]::PowerStatus.BatteryLifePercent
-    $battery.ToolTip = if ($level -le 1) { "Bateria: $([int]($level * 100))%" } else { 'Sem bateria' }
+    $Dock.Battery.ToolTip = if ($level -le 1) { "Bateria: $([int]($level * 100))%" } else { 'Sem bateria' }
 }
 
 # ---------- Ocultar automaticamente ----------
-# desce quando o mouse sai e volta ao encostar na borda de baixo da tela; so o desenho se move
+# desce quando o mouse sai e volta ao encostar na borda de baixo daquela tela; so o desenho se move
 # a escolha fica neste arquivo e vale tambem ao trocar de tema
 $hideFile = Join-Path $DataDir 'dock-ocultar.txt'
-$slide = New-Object Windows.Media.TranslateTransform
-$window.Content.RenderTransform = $slide
-$script:tucked = $false
-$script:awaySince = $null
 
-function Set-Tucked([bool]$On) {
-    if ($script:tucked -eq $On) { return }
-    $script:tucked = $On
-    $script:awaySince = $null
-    Start-Animation $slide ([Windows.Media.TranslateTransform]::YProperty) $(if ($On) { $window.ActualHeight } else { 0 }) 180
+function Set-Tucked($Dock, [bool]$On) {
+    if ($Dock.Tucked -eq $On) { return }
+    $Dock.Tucked = $On
+    $Dock.AwaySince = $null
+    Start-Animation $Dock.Slide ([Windows.Media.TranslateTransform]::YProperty) $(if ($On) { $Dock.Window.ActualHeight } else { 0 }) 180
+}
+
+# com o mouse em cima, um menu aberto ou um app sendo arrastado, o dock nao desce
+function Test-Busy($Dock) {
+    [Shell]::MouseOver($Dock.Handle) -or ($Dock.Menu -and $Dock.Menu.IsOpen) -or
+        ($script:drag -and $script:drag.Dock -eq $Dock) -or ($script:barDock -eq $Dock -and [Shell]::TrayOpen())
 }
 
 $hideTimer = New-Object Windows.Threading.DispatcherTimer
 $hideTimer.Interval = [TimeSpan]::FromMilliseconds(80)
 $hideTimer.Add_Tick({
-    $edge = [Shell]::MouseAtBottom()
-    if ($script:tucked) { if ($edge) { Set-Tucked $false } }
-    elseif ($edge -or [Shell]::MouseOver($script:handle) -or [Shell]::TrayOpen() -or ($script:openMenu -and $script:openMenu.IsOpen)) { $script:awaySince = $null }
-    elseif (-not $script:awaySince) { $script:awaySince = Get-Date }
-    elseif (((Get-Date) - $script:awaySince).TotalMilliseconds -gt 600) { Set-Tucked $true }
+    foreach ($dock in $script:docks) {
+        $edge = [Shell]::MouseAtBottom($dock.Screen)
+        if ($dock.Tucked) { if ($edge) { Set-Tucked $dock $false } }
+        elseif ($edge -or (Test-Busy $dock)) { $dock.AwaySince = $null }
+        elseif (-not $dock.AwaySince) { $dock.AwaySince = Get-Date }
+        elseif (((Get-Date) - $dock.AwaySince).TotalMilliseconds -gt 600) { Set-Tucked $dock $true }
+    }
 })
 
 function Set-AutoHide([bool]$On) {
-    if ($On) { Set-Content -LiteralPath $hideFile '1'; $hideTimer.Start() }
-    else { if (Test-Path -LiteralPath $hideFile) { Remove-Item -LiteralPath $hideFile -Force }; $hideTimer.Stop(); Set-Tucked $false }
+    if ($On) { Set-Content -LiteralPath $hideFile '1'; $hideTimer.Start(); return }
+    if (Test-Path -LiteralPath $hideFile) { Remove-Item -LiteralPath $hideFile -Force }
+    $hideTimer.Stop()
+    foreach ($dock in $script:docks) { Set-Tucked $dock $false }
 }
 
-function Set-Position {
-    $window.Left = [math]::Round(([Windows.SystemParameters]::PrimaryScreenWidth - $window.ActualWidth) / 2)
-    $window.Top = [Windows.SystemParameters]::PrimaryScreenHeight - $window.ActualHeight
+# ---------- Um dock por monitor ----------
+function New-Dock($Screen) {
+    $window = [Windows.Markup.XamlReader]::Parse($windowXaml)
+    $dock = @{ Screen = $Screen; Window = $window; Items = $window.FindName('Items'); Handle = [IntPtr]::Zero; Menu = $null
+        Slide = New-Object Windows.Media.TranslateTransform; Tucked = $false; AwaySince = $null }
+    $window.FindName('Back').Background = $panel
+    $window.FindName('Back').BorderBrush = $border
+    $window.Content.RenderTransform = $dock.Slide
+
+    Add-Start $dock.Items
+    $dock.Pins = New-Object Windows.Controls.StackPanel
+    $dock.Separator = New-Separator
+    $dock.Others = New-Object Windows.Controls.StackPanel
+    $dock.Pins.Orientation = 'Horizontal'; $dock.Others.Orientation = 'Horizontal'
+    foreach ($part in $dock.Pins, $dock.Separator, $dock.Others) { [void]$dock.Items.Children.Add($part) }
+    Add-Voice $dock
+    Add-Controls $dock
+
+    $script:docks += $dock
+    Update-Order
+    Update-Status $dock
+    $window.Add_SizeChanged({ param($s) $dock = Get-Dock $s; if ($dock) { [Shell]::Place($dock.Handle, $dock.Screen) } })
+    # botao direito fora dos apps
+    $window.Add_MouseRightButtonUp({ param($s)
+        try {
+            $dock = Get-Dock $s
+            $menu = New-Menu $dock $s.FindName('Back')
+            $on = $hideTimer.IsEnabled
+            Add-MenuItem $menu 'Ocultar automaticamente' $(if ($on) { 0xE73E } else { $null }) { param($value) Set-AutoHide $value } (-not $on)
+            Add-MenuItem $menu 'Restaurar os apps fixos originais' 0xE777 { Restore-Pins }
+            Show-Menu $dock $menu
+        } catch { Write-Fault $_ }
+    })
+    # fechado por fora (Alt+F4): encerra tudo e a barra volta
+    $window.Add_Closed({ param($s) if (Get-Dock $s) { $s.Dispatcher.InvokeShutdown() } })
+    # no monitor certo antes de aparecer; de novo depois, ja com o tamanho na escala dele
+    $dock.Handle = (New-Object Windows.Interop.WindowInteropHelper $window).EnsureHandle()
+    [Shell]::NoActivate($dock.Handle)
+    [Shell]::Place($dock.Handle, $Screen)
+    $window.Show()
+    [Shell]::Place($dock.Handle, $Screen)
 }
-$window.Add_SizeChanged({ Set-Position })
-# botao direito fora dos apps
-$window.Add_MouseRightButtonUp({
-    try {
-        $menu = New-Menu $back
-        $on = $hideTimer.IsEnabled
-        Add-MenuItem $menu 'Ocultar automaticamente' $(if ($on) { 0xE73E } else { $null }) { param($value) Set-AutoHide $value } (-not $on)
-        Add-MenuItem $menu 'Restaurar os apps fixos originais' 0xE777 { Restore-Pins }
-        Show-Menu $menu
-    } catch { Write-Fault $_ }
-})
-$window.Add_SourceInitialized({
-    $script:handle = (New-Object Windows.Interop.WindowInteropHelper $window).Handle
-    [Shell]::NoActivate($script:handle)
-})
-$window.Add_Closed({ $window.Dispatcher.InvokeShutdown() })
+
+function Remove-Dock($Dock) {
+    $script:docks = @($script:docks | Where-Object { $_ -ne $Dock })
+    foreach ($entry in $script:entries.Values) { $entry.Cells.Remove($Dock.Screen.Name) }
+    $Dock.Window.Close()
+}
+
+# acompanha monitores ligados, desligados, movidos ou com outra resolucao
+function Sync-Docks {
+    $screens = @{}
+    foreach ($screen in [Shell]::Screens()) { $screens[$screen.Name] = $screen }
+    if (-not $screens.Count) { return }   # telas apagadas
+    foreach ($dock in @($script:docks)) {
+        $screen = $screens[$dock.Screen.Name]
+        if (-not $screen) { Remove-Dock $dock; continue }
+        $screens.Remove($screen.Name)
+        $dock.Screen = $screen
+        [Shell]::Place($dock.Handle, $screen)
+    }
+    foreach ($screen in $screens.Values) { New-Dock $screen }
+}
 
 $timer = New-Object Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(300)
 $timer.Add_Tick({
     try {
-        if ($stop.WaitOne(0)) { $timer.Stop(); $window.Close(); return }
+        if ($stop.WaitOne(0)) { $timer.Stop(); [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown(); return }
         [Shell]::Taskbar($true)   # repete para cobrir reinicio do Explorer
-        $hide = [Shell]::Fullscreen()
-        $window.Visibility = if ($hide) { 'Hidden' } else { 'Visible' }
-        Update-Windows
-        Update-Status
-        Update-Voice
+        Sync-Docks
+        $windows = [Shell]::List()
+        if ($script:drag -and -not $script:drag.Cell.IsMouseCaptured) { Undo-Drag }
+        if (-not $script:drag) { Update-Windows $windows }   # os icones nao podem mudar no meio do arrasto
+        foreach ($dock in $script:docks) {
+            $dock.Window.Visibility = if ([Shell]::Fullscreen($dock.Screen, $windows)) { 'Hidden' } else { 'Visible' }
+            Update-Status $dock
+            Update-Voice $dock
+        }
     } catch { Write-Fault $_ }
 })
 
@@ -1102,10 +1378,8 @@ $trim.Interval = [TimeSpan]::FromSeconds(15)
 $trim.Add_Tick({ $trim.Stop(); try { [Shell]::ReleaseStartupMemory() } catch { Write-Fault $_ } })
 
 try {
-    Update-Status
-    Update-Windows
-    $window.Show()
-    Set-Position
+    Update-Windows ([Shell]::List())
+    Sync-Docks
     [Shell]::Taskbar($true)
     $timer.Start()
     $trim.Start()
