@@ -31,7 +31,14 @@ Os 3 perfis incluem:
 
 ## Janela do setup
 
-Dê dois cliques em [`Setup.cmd`](Setup.cmd). A janela guia em etapas, uma decisão por tela (o que instalar, visual, cidade, notch e revisão), pulando as que não se aplicam. Status e desinstalação ficam no rodapé (modo escuro ou claro). A opção **Apenas simular** mostra o que seria feito sem alterar o PC.
+É o jeito mais fácil de instalar. Com a pasta do projeto já no seu PC (baixada em **Code > Download ZIP** e extraída, ou clonada):
+
+1. Abra a pasta no **Explorador de Arquivos do Windows**.
+2. Dê dois cliques no arquivo **`Setup.cmd`** (pode aparecer só como **Setup**, do tipo "Script de Comando do Windows").
+
+> **Está no VS Code, Antigravity ou outro editor?** Ali, clicar no arquivo só mostra o código. Abra o terminal do editor na pasta do projeto e rode `.\Setup.cmd`, ou clique com o botão direito no arquivo e escolha a opção de mostrar no Explorador de Arquivos.
+
+A janela guia em etapas, uma decisão por tela (o que instalar, visual, cidade, notch e revisão), pulando as que não se aplicam. Status e desinstalação ficam no rodapé (modo escuro ou claro). A opção **Apenas simular** mostra o que seria feito sem alterar o PC.
 
 ## Como usar
 
