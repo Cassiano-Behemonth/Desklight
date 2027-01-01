@@ -148,9 +148,50 @@ function Add-Dock($Canvas, $Palette) {
     Add-Text $Canvas (Get-Date -Format 'dd/MM/yyyy') ($x + 74) ($top + 33) 9 $Palette.Accent 'Segoe UI' 'Right'
 }
 
+# desenho simplificado do notch de cada perfil, com dados de exemplo
+function Add-Notch($Canvas, [string]$Name, $Palette) {
+    $width, $height = switch ($Name) { 'leve' { 230, 34 } 'completo' { 520, 52 } default { 380, 42 } }
+    $left = (1920 - $width) / 2
+    $pill = New-Object Windows.Controls.Border
+    $pill.Width = $width; $pill.Height = $height
+    $pill.CornerRadius = New-Object Windows.CornerRadius 0, 0, 20, 20
+    $pill.Background = ConvertTo-Brush '6,6,8'
+    [Windows.Controls.Canvas]::SetLeft($pill, $left); [Windows.Controls.Canvas]::SetTop($pill, 0)
+    [void]$Canvas.Children.Add($pill)
+
+    $white = '244,244,245'; $muted = '142,142,151'
+    if ($Name -eq 'leve') {
+        Add-Box $Canvas ($left + 20) 13 8 8 $Palette.Accent 4
+        Add-Text $Canvas (Get-Date -Format 'HH:mm') 960 7 11 $white 'Segoe UI' 'Center'
+        return
+    }
+    $middle = $height / 2
+    Add-Box $Canvas ($left + 16) ($middle - 13) 26 26 $Palette.Accent 7
+    Add-Text $Canvas ([string][char]0xE8D6) ($left + 29) ($middle - 8) 11 '20,20,28' 'Segoe MDL2 Assets' 'Center'
+    Add-Text $Canvas 'Faixa de exemplo' ($left + 52) ($middle - 10) 11 $white 'Segoe UI'
+    # barras do equalizador, no canto direito
+    $x = $left + $width - 44
+    foreach ($bar in 10, 18, 13, 22, 8) {
+        Add-Box $Canvas $x ($middle - $bar / 2) 3 $bar $Palette.Accent 1
+        $x += 6
+    }
+    if ($Name -eq 'completo') {
+        $x = $left + 270
+        foreach ($code in 0xE720, 0xE7F6, 0xE717) {
+            Add-Box $Canvas $x ($middle - 15) 30 30 '255,255,255,22' 15
+            Add-Text $Canvas ([string][char]$code) ($x + 15) ($middle - 8) 11 $white 'Segoe MDL2 Assets' 'Center'
+            $x += 38
+        }
+        Add-Text $Canvas "24$([char]0x00B0)" ($left + 410) ($middle - 10) 11 $muted 'Segoe UI'
+    }
+}
+
 function Update-Overlay {
+    # no modo "so o tema" nenhum notch e instalado
+    $notch = if ($ui.ModeTheme.IsChecked) { '' } elseif ($ui.Leve.IsChecked) { 'leve' }
+        elseif ($ui.Completo.IsChecked) { 'completo' } else { 'medio' }
     # nada mudou: nao redesenha (a troca de etapa fica lisa)
-    $key = "$script:theme|$script:wallpaper|$($ui.UseDock.IsChecked)|$($ui.City.Text)|$($null -ne $script:dockItems)|$(Get-Date -Format HH:mm)"
+    $key = "$notch|$script:theme|$script:wallpaper|$($ui.UseDock.IsChecked)|$($ui.City.Text)|$($null -ne $script:dockItems)|$(Get-Date -Format HH:mm)"
     if ($ui.Overlay.Child -and $key -eq $script:overlayKey) { return }
     $script:overlayKey = $key
     $ui.Overlay.Child = $null
@@ -163,6 +204,7 @@ function Update-Overlay {
     $custom = if ($script:wallpaper) { $palette } else { $null }
     Add-Widgets $canvas (Get-WidgetColors $inc $custom)
     if ($ui.UseDock.IsChecked) { Add-Dock $canvas $palette }
+    if ($notch) { Add-Notch $canvas $notch $palette }
     $ui.Overlay.Child = $canvas
 }
 

@@ -12,7 +12,7 @@ Organização, auditoria de segurança e instaladores PowerShell para customiza�
 | --- | --- |
 | <img src="docs/images/setup-StepMode.png" alt="Primeira etapa"> | <img src="docs/images/setup-ProfilePanel.png" alt="Perfis Leve, Médio e Completo"> |
 
-<sub>Imagens geradas pela prévia do setup, com clima, sistema e tarefas de exemplo.</sub>
+<sub>Imagens geradas pela prévia do setup, com clima, sistema, música e tarefas de exemplo. O notch é um desenho simplificado (Neon City: perfil Médio; Japão Feudal: perfil Completo), não a aparência exata de cada app.</sub>
 
 ## Os 3 perfis disponíveis
 
