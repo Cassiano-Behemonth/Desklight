@@ -34,6 +34,10 @@ Add-Type -Namespace Win32 -Name Shell -MemberDefinition @'
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool SystemParametersInfo(uint a, uint b, string c, uint d);
 [StructLayout(LayoutKind.Sequential)] public struct APPBARDATA { public int cbSize; public IntPtr hWnd; public int uCallbackMessage; public int uEdge; public int left, top, right, bottom; public IntPtr lParam; }
 [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(int msg, ref APPBARDATA data);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, IntPtr title);
+[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
+[DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int index, int value);
+[DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
 '@
 
 # ---------- Wallpaper do Windows ----------
@@ -139,14 +143,29 @@ function Enable-RainmeterStartup {
     $shortcut.Save()
 }
 
+# Desfaz a transparencia que o winbar.ps1 poe na barra (GWL_EXSTYLE = -20, WS_EX_LAYERED = 0x80000)
+function Show-Taskbar {
+    foreach ($class in 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd') {
+        $h = [IntPtr]::Zero
+        while (($h = [Win32.Shell]::FindWindowEx([IntPtr]::Zero, $h, $class, [IntPtr]::Zero)) -ne [IntPtr]::Zero) {
+            $style = [Win32.Shell]::GetWindowLong($h, -20)
+            if (-not ($style -band 0x80000)) { continue }
+            [void][Win32.Shell]::SetLayeredWindowAttributes($h, 0, 255, 2)
+            [void][Win32.Shell]::SetWindowLong($h, -20, ($style -band -bnot 0x80000))
+        }
+    }
+}
+
 function Stop-TaskbarHider {
     if (Test-Path $TaskbarLnk) { Remove-Item $TaskbarLnk -Force }
+    # o evento some quando o dock termina (espera ate 3 s)
     $handle = $null
-    if ([Threading.EventWaitHandle]::TryOpenExisting('win-setup-leve-taskbar-stop', [ref]$handle)) {
+    for ($i = 0; $i -lt 30 -and [Threading.EventWaitHandle]::TryOpenExisting('win-setup-leve-taskbar-stop', [ref]$handle); $i++) {
         [void]$handle.Set()
         $handle.Dispose()
-        Start-Sleep -Milliseconds 800
+        Start-Sleep -Milliseconds 100
     }
+    Show-Taskbar   # o dock encerrado a forca nao devolve a barra
 }
 
 # Dock proprio: tambem deixa a barra invisivel (a auto-ocultacao nao segura a tecla Windows)
@@ -154,8 +173,10 @@ function Start-TaskbarHider {
     Copy-Item (Join-Path $PSScriptRoot 'winbar.ps1') $TaskbarScript -Force
     Copy-Item (Join-Path $PSScriptRoot 'dock.ps1') (Join-Path $DataDir 'dock.ps1') -Force
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($TaskbarLnk)
-    $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $shortcut.Arguments = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$TaskbarScript`""
+    # via conhost: direto no powershell.exe, o Windows Terminal abriria uma janela que fica na tela
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $shortcut.Arguments = "`"$powershell`" -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$TaskbarScript`""
     $shortcut.WindowStyle = 7   # minimizado
     $shortcut.Save()
     Start-Process -FilePath $TaskbarLnk

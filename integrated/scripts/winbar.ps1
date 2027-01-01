@@ -53,6 +53,7 @@ public static class Shell {
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT v);
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] public static extern bool FreeConsole();
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder path, ref int size);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr p, ref int size, StringBuilder id);
 
@@ -170,6 +171,10 @@ public static class Shell {
     }
 }
 '@
+
+# Solta o console: se sobrar uma janela de terminal, fechar ela mataria o dock
+# sem passar pelo finally (a barra do Windows ficaria invisivel).
+[void][Shell]::FreeConsole()
 
 $Log = Join-Path $DataDir 'winbar.log'
 function Write-Fault($Record) { try { Set-Content -LiteralPath $Log -Value "$(Get-Date -Format s) $Record $($Record.ScriptStackTrace)" } catch { } }
